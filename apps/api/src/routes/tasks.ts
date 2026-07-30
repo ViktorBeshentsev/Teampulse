@@ -1,0 +1,65 @@
+import type { FastifyInstance, FastifyReply } from "fastify";
+import { ZodError } from "zod";
+import { createTaskSchema, taskStatusSchema, updateTaskSchema } from "@teampulse/shared";
+import type { TaskRepository } from "../repositories/task-repository.js";
+
+export async function taskRoutes(app: FastifyInstance, repository: TaskRepository) {
+  app.get("/tasks", async (request, reply) => {
+    const query = request.query as { status?: string };
+    try {
+      const status = query.status ? taskStatusSchema.parse(query.status) : undefined;
+      return repository.list(status);
+    } catch (error) {
+      return handleZodError(error, reply);
+    }
+  });
+
+  app.get("/tasks/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const task = repository.get(id);
+    if (!task) {
+      return reply.status(404).send({ error: "Task not found" });
+    }
+    return task;
+  });
+
+  app.post("/tasks", async (request, reply) => {
+    try {
+      const input = createTaskSchema.parse(request.body);
+      const task = repository.create(input);
+      return reply.status(201).send(task);
+    } catch (error) {
+      return handleZodError(error, reply);
+    }
+  });
+
+  app.patch("/tasks/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    try {
+      const input = updateTaskSchema.parse(request.body);
+      const task = repository.update(id, input);
+      if (!task) {
+        return reply.status(404).send({ error: "Task not found" });
+      }
+      return task;
+    } catch (error) {
+      return handleZodError(error, reply);
+    }
+  });
+
+  app.delete("/tasks/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const removed = repository.remove(id);
+    if (!removed) {
+      return reply.status(404).send({ error: "Task not found" });
+    }
+    return reply.status(204).send();
+  });
+}
+
+function handleZodError(error: unknown, reply: FastifyReply) {
+  if (error instanceof ZodError) {
+    return reply.status(400).send({ error: error.flatten() });
+  }
+  throw error;
+}

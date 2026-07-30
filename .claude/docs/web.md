@@ -1,0 +1,31 @@
+# apps/web
+
+Vite + React 18 + TypeScript, ESM, dev server via `vite` (`pnpm --filter @teampulse/web dev`), default port 5173 (Vite bumps to the next free port if taken).
+
+## Dev-time API access
+
+`vite.config.ts` proxies `/health` and `/tasks` to `http://localhost:3001` (the `apps/api` dev server), so components fetch same-origin paths (`fetch("/tasks")`) with no CORS handling and no base-URL config. This proxy only exists in the Vite dev server — there's no production build/reverse-proxy setup yet.
+
+## Data flow
+
+- `src/api/tasks.ts` — thin `fetch` wrappers (`listTasks`, `createTask`, `updateTask`, `deleteTask`) returning typed `Task`/`Task[]`/`void` promises. This is the only place that talks to `fetch` directly.
+- `src/hooks/useTasks.ts` — TanStack Query hooks built on top of `src/api/tasks.ts`:
+  - `useTasks(status?)` — query, keyed `["tasks", status ?? "all"]`.
+  - `useCreateTask` / `useUpdateTask` / `useDeleteTask` — mutations that invalidate the `["tasks"]` query key on success so the list refetches.
+  - The `QueryClient` itself is constructed once in `src/main.tsx` and provided via `QueryClientProvider`.
+
+## Components (`src/components/`)
+
+- `StatusFilter.tsx` — pure, presentational: a row of buttons (`All` + each `TaskStatus`), calls `onChange` with the clicked value. No data fetching.
+- `TaskList.tsx` — renders `Task[]`, wires each row's status `<select>` to `useUpdateTask` and its Delete button to `useDeleteTask`.
+- `CreateTaskModal.tsx` — controlled form (title required, description optional) that calls `useCreateTask`, closing itself (`onClose`) on success.
+- `Modal.tsx` — generic backdrop/panel wrapper (click-outside and Escape both close it); `CreateTaskModal` is its only current consumer.
+
+`App.tsx` owns the `statusFilter` and `isModalOpen` state and composes the above; it also independently fetches `/health` on mount (not via React Query) to show the `API: <status>` line.
+
+## Tests
+
+- `src/components/StatusFilter.test.tsx` — renders and asserts button labels/active state, and that clicking a status button calls `onChange` with that status (via `@testing-library/user-event`).
+- `src/test-setup.ts` — Vitest setup file: registers `@testing-library/jest-dom` matchers and an `afterEach(cleanup)` (needed because `test.globals` is off, so Testing Library's own auto-cleanup has nothing to hook into).
+
+Environment is `jsdom` (configured in `vite.config.ts`'s `test` block — note the config file imports `defineConfig` from `vitest/config`, not `vite`, specifically so that block type-checks). Run with `pnpm --filter @teampulse/web test`.

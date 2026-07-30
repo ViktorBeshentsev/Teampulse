@@ -1,0 +1,106 @@
+.task-board {
+  max-width: 640px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.task-board-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.status-filter {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.status-filter button {
+  text-transform: capitalize;
+  border: none;
+  border-radius: 4px;
+  padding: 0.35rem 0.6rem;
+  transition: background-color 0.15s ease;
+}
+
+.status-filter button.active {
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+.status-select {
+  border: none;
+  border-radius: 4px;
+  padding: 0.25rem 0.4rem;
+  transition: background-color 0.15s ease;
+}
+
+.task-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.task-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #444;
+  border-radius: 6px;
+}
+
+.task-item-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.task-title {
+  font-weight: 600;
+}
+
+.task-description {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.task-list-empty {
+  opacity: 0.7;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-panel {
+  background: #3b4a6b;
+  color: #f1f3f8;
+  padding: 1.5rem;
+  border-radius: 8px;
+  min-width: 320px;
+}
+
+.task-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.task-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
