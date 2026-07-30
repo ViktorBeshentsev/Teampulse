@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { TaskStatus } from "@teampulse/shared";
 import { useTasks } from "./hooks/useTasks";
+import { useStatusFilter } from "./hooks/useStatusFilter";
 import StatusFilter from "./components/StatusFilter";
 import TaskList from "./components/TaskList";
 import CreateTaskModal from "./components/CreateTaskModal";
@@ -8,7 +8,7 @@ import "./App.css";
 
 function App() {
   const [status, setStatus] = useState("loading...");
-  const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
+  const [statusFilter, setStatusFilter] = useStatusFilter();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const tasksQuery = useTasks(statusFilter === "all" ? undefined : statusFilter);
 
@@ -21,8 +21,10 @@ function App() {
 
   return (
     <>
-      <h1>TeamPulse</h1>
-      <p>API: {status}</p>
+      <header className="app-header">
+        <h1 className="app-header-title">TeamPulse</h1>
+        <span className="app-header-status">API: {status}</span>
+      </header>
 
       <div className="task-board">
         <div className="task-board-header">

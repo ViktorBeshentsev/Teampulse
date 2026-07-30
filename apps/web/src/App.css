@@ -1,3 +1,28 @@
+body {
+  margin: 0;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.5rem;
+  margin-bottom: 1.5rem;
+  background: #1f2937;
+  color: #fff;
+}
+
+.app-header-title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.app-header-status {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
 .task-board {
   max-width: 640px;
   margin: 0 auto;

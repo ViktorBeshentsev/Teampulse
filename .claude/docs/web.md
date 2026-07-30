@@ -13,19 +13,21 @@ Vite + React 18 + TypeScript, ESM, dev server via `vite` (`pnpm --filter @teampu
   - `useTasks(status?)` — query, keyed `["tasks", status ?? "all"]`.
   - `useCreateTask` / `useUpdateTask` / `useDeleteTask` — mutations that invalidate the `["tasks"]` query key on success so the list refetches.
   - The `QueryClient` itself is constructed once in `src/main.tsx` and provided via `QueryClientProvider`.
+- `src/hooks/useStatusFilter.ts` — wraps the `TaskStatus | "all"` filter value in `useState`, backed by `localStorage` (key `teampulse.statusFilter`). Reads and validates the stored value against `TASK_STATUSES` on mount (invalid/missing → `"all"`), and writes through on every change, so the selected filter survives a page reload. `App.tsx` uses this instead of a plain `useState` for `statusFilter`; the value/setter shape is unchanged, so `StatusFilter` and `useTasks` are unaffected.
 
 ## Components (`src/components/`)
 
-- `StatusFilter.tsx` — pure, presentational: a row of buttons (`All` + each `TaskStatus`), calls `onChange` with the clicked value. No data fetching.
+- `StatusFilter.tsx` — pure, presentational: a row of buttons (`All` + each `TaskStatus`, colored via `src/statusColors.ts`), calls `onChange` with the clicked value. No data fetching, no persistence — that's `useStatusFilter`'s job.
 - `TaskList.tsx` — renders `Task[]`, wires each row's status `<select>` to `useUpdateTask` and its Delete button to `useDeleteTask`.
 - `CreateTaskModal.tsx` — controlled form (title required, description optional) that calls `useCreateTask`, closing itself (`onClose`) on success.
 - `Modal.tsx` — generic backdrop/panel wrapper (click-outside and Escape both close it); `CreateTaskModal` is its only current consumer.
 
-`App.tsx` owns the `statusFilter` and `isModalOpen` state and composes the above; it also independently fetches `/health` on mount (not via React Query) to show the `API: <status>` line.
+`App.tsx` owns the `statusFilter` (via `useStatusFilter`) and `isModalOpen` state and composes the above; it also independently fetches `/health` on mount (not via React Query) to show the `API: <status>` line.
 
 ## Tests
 
 - `src/components/StatusFilter.test.tsx` — renders and asserts button labels/active state, and that clicking a status button calls `onChange` with that status (via `@testing-library/user-event`).
+- `src/hooks/useStatusFilter.test.ts` — default/restore/invalid-fallback/persist-on-change, via `renderHook`/`act` from `@testing-library/react`.
 - `src/test-setup.ts` — Vitest setup file: registers `@testing-library/jest-dom` matchers and an `afterEach(cleanup)` (needed because `test.globals` is off, so Testing Library's own auto-cleanup has nothing to hook into).
 
 Environment is `jsdom` (configured in `vite.config.ts`'s `test` block — note the config file imports `defineConfig` from `vitest/config`, not `vite`, specifically so that block type-checks). Run with `pnpm --filter @teampulse/web test`.
