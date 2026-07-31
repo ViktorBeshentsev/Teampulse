@@ -30,4 +30,14 @@ describe("StatusFilter", () => {
 
     expect(onChange).toHaveBeenCalledWith("review");
   });
+
+  it("calls onChange with 'all' when the All button is clicked", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<StatusFilter value="done" onChange={onChange} />);
+
+    await user.click(screen.getByRole("button", { name: "All" }));
+
+    expect(onChange).toHaveBeenCalledWith("all");
+  });
 });

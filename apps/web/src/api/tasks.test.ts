@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTask, deleteTask, listTasks, updateTask } from "./tasks";
+
+function mockFetchOnce(response: Partial<Response>) {
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => undefined,
+    ...response,
+  } as Response);
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("listTasks", () => {
+  it("requests /tasks without a query when no status is given", async () => {
+    const fetchMock = mockFetchOnce({ json: async () => [] });
+
+    await listTasks();
+
+    expect(fetchMock).toHaveBeenCalledWith("/tasks");
+  });
+
+  it("appends an encoded status query when given", async () => {
+    const fetchMock = mockFetchOnce({ json: async () => [] });
+
+    await listTasks("in_progress");
+
+    expect(fetchMock).toHaveBeenCalledWith("/tasks?status=in_progress");
+  });
+});
+
+describe("createTask", () => {
+  it("posts JSON and returns the parsed task", async () => {
+    const task = { id: "1", title: "New" };
+    const fetchMock = mockFetchOnce({ json: async () => task });
+
+    const result = await createTask({ title: "New" });
+
+    expect(fetchMock).toHaveBeenCalledWith("/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "New" }),
+    });
+    expect(result).toEqual(task);
+  });
+});
+
+describe("updateTask", () => {
+  it("patches the given task id", async () => {
+    const fetchMock = mockFetchOnce({ json: async () => ({ id: "1", status: "done" }) });
+
+    await updateTask("1", { status: "done" });
+
+    expect(fetchMock).toHaveBeenCalledWith("/tasks/1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "done" }),
+    });
+  });
+});
+
+describe("deleteTask", () => {
+  it("sends a DELETE request and resolves with no content on 204", async () => {
+    mockFetchOnce({ status: 204 });
+
+    await expect(deleteTask("1")).resolves.toBeUndefined();
+  });
+});
+
+describe("error handling", () => {
+  it("throws when the response is not ok", async () => {
+    mockFetchOnce({ ok: false, status: 500 });
+
+    await expect(listTasks()).rejects.toThrow("Request failed with status 500");
+  });
+});

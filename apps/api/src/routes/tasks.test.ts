@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryTaskRepository } from "../repositories/task-repository.js";
+import type { TaskRepository } from "../repositories/task-repository.js";
 import { taskRoutes } from "./tasks.js";
 
 async function buildApp() {
@@ -66,5 +67,73 @@ describe("task routes", () => {
 
     const getRes = await app.inject({ method: "GET", url: `/tasks/${id}` });
     expect(getRes.statusCode).toBe(404);
+  });
+
+  it("returns the task for a valid id", async () => {
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/tasks",
+      payload: { title: "Write docs" },
+    });
+    const created = createRes.json();
+
+    const getRes = await app.inject({ method: "GET", url: `/tasks/${created.id}` });
+
+    expect(getRes.statusCode).toBe(200);
+    expect(getRes.json()).toEqual(created);
+  });
+
+  it("rejects an invalid status filter", async () => {
+    const res = await app.inject({ method: "GET", url: "/tasks?status=bogus" });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("returns 404 when updating a missing task", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: "/tasks/missing",
+      payload: { status: "done" },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("rejects an invalid update payload", async () => {
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/tasks",
+      payload: { title: "Write docs" },
+    });
+    const { id } = createRes.json();
+
+    const res = await app.inject({ method: "PATCH", url: `/tasks/${id}`, payload: {} });
+
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("returns 404 when deleting a missing task", async () => {
+    const res = await app.inject({ method: "DELETE", url: "/tasks/missing" });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("propagates a non-validation error instead of swallowing it", async () => {
+    const failingRepository: TaskRepository = {
+      list: () => [],
+      get: () => undefined,
+      create: () => {
+        throw new Error("boom");
+      },
+      update: () => undefined,
+      remove: () => false,
+    };
+    const customApp = Fastify();
+    await taskRoutes(customApp, failingRepository);
+
+    const res = await customApp.inject({
+      method: "POST",
+      url: "/tasks",
+      payload: { title: "Write docs" },
+    });
+
+    expect(res.statusCode).toBe(500);
   });
 });
