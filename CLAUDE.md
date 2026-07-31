@@ -31,6 +31,7 @@ Each rule lives in its own file under [`.claude/rules/`](.claude/rules/) and is 
 - @.claude/rules/testing.md
 - @.claude/rules/commit-attribution.md
 - @.claude/rules/git-permissions.md
+- @.claude/rules/product-spec.md
 
 ## Repository structure
 
