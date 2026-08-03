@@ -38,7 +38,7 @@ describe("CreateTaskModal", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: undefined, assignee: undefined, status: "done" },
+      { title: "New task", description: undefined, assignee: undefined, status: "done", priority: "medium" },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
   });
@@ -54,13 +54,27 @@ describe("CreateTaskModal", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: "details", assignee: "alice", status: "todo" },
+      { title: "New task", description: "details", assignee: "alice", status: "todo", priority: "medium" },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
 
     const [, options] = mutate.mock.calls[0];
     options.onSuccess();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("submits the priority selected from the dropdown", async () => {
+    const user = userEvent.setup();
+    render(<CreateTaskModal onClose={() => {}} />);
+
+    await user.type(screen.getByLabelText("Title"), "New task");
+    await user.selectOptions(screen.getByLabelText("Priority"), "urgent");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(mutate).toHaveBeenCalledWith(
+      { title: "New task", description: undefined, assignee: undefined, status: "todo", priority: "urgent" },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
   });
 
   it("calls onClose when Cancel is clicked", async () => {

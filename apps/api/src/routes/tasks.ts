@@ -1,14 +1,15 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { ZodError } from "zod";
-import { createTaskSchema, taskStatusSchema, updateTaskSchema } from "@teampulse/shared";
+import { createTaskSchema, taskPrioritySchema, taskStatusSchema, updateTaskSchema } from "@teampulse/shared";
 import type { TaskRepository } from "../repositories/task-repository.js";
 
 export async function taskRoutes(app: FastifyInstance, repository: TaskRepository) {
   app.get("/tasks", async (request, reply) => {
-    const query = request.query as { status?: string };
+    const query = request.query as { status?: string; priority?: string };
     try {
       const status = query.status ? taskStatusSchema.parse(query.status) : undefined;
-      return await repository.list(status);
+      const priority = query.priority ? taskPrioritySchema.parse(query.priority) : undefined;
+      return await repository.list(status, priority);
     } catch (error) {
       return handleZodError(error, reply);
     }

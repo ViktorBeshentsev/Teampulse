@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useTasks } from "./hooks/useTasks";
 import { useStatusFilter } from "./hooks/useStatusFilter";
+import { usePriorityFilter } from "./hooks/usePriorityFilter";
 import StatusFilter from "./components/StatusFilter";
+import PriorityFilter from "./components/PriorityFilter";
 import TaskList from "./components/TaskList";
 import CreateTaskModal from "./components/CreateTaskModal";
 import "./App.css";
@@ -9,8 +11,12 @@ import "./App.css";
 function App() {
   const [status, setStatus] = useState("loading...");
   const [statusFilter, setStatusFilter] = useStatusFilter();
+  const [priorityFilter, setPriorityFilter] = usePriorityFilter();
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const tasksQuery = useTasks(statusFilter === "all" ? undefined : statusFilter);
+  const tasksQuery = useTasks(
+    statusFilter === "all" ? undefined : statusFilter,
+    priorityFilter === "all" ? undefined : priorityFilter,
+  );
 
   useEffect(() => {
     fetch("/health")
@@ -29,7 +35,10 @@ function App() {
       <div className="task-board">
         <div className="task-board-header">
           <StatusFilter value={statusFilter} onChange={setStatusFilter} />
-          <button onClick={() => setIsModalOpen(true)}>New task</button>
+          <PriorityFilter value={priorityFilter} onChange={setPriorityFilter} />
+          <button className="new-task-button" onClick={() => setIsModalOpen(true)}>
+            + New task
+          </button>
         </div>
 
         {tasksQuery.isLoading && <p>Loading tasks…</p>}

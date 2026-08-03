@@ -26,6 +26,7 @@ describe("task routes", () => {
     expect(createRes.statusCode).toBe(201);
     const created = createRes.json();
     expect(created.status).toBe("todo");
+    expect(created.priority).toBe("medium");
 
     const listRes = await app.inject({ method: "GET", url: "/tasks" });
     expect(listRes.statusCode).toBe(200);
@@ -86,6 +87,24 @@ describe("task routes", () => {
   it("rejects an invalid status filter", async () => {
     const res = await app.inject({ method: "GET", url: "/tasks?status=bogus" });
     expect(res.statusCode).toBe(400);
+  });
+
+  it("rejects an invalid priority filter", async () => {
+    const res = await app.inject({ method: "GET", url: "/tasks?priority=bogus" });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("filters by priority", async () => {
+    await app.inject({ method: "POST", url: "/tasks", payload: { title: "Low", priority: "low" } });
+    const highRes = await app.inject({
+      method: "POST",
+      url: "/tasks",
+      payload: { title: "High", priority: "high" },
+    });
+    const high = highRes.json();
+
+    const listRes = await app.inject({ method: "GET", url: "/tasks?priority=high" });
+    expect(listRes.json()).toEqual([high]);
   });
 
   it("returns 404 when updating a missing task", async () => {

@@ -1,7 +1,8 @@
-import { TASK_STATUSES } from "@teampulse/shared";
-import type { Task, TaskStatus } from "@teampulse/shared";
+import { TASK_PRIORITIES, TASK_STATUSES } from "@teampulse/shared";
+import type { Task, TaskPriority, TaskStatus } from "@teampulse/shared";
 import { useDeleteTask, useUpdateTask } from "../hooks/useTasks";
 import { STATUS_COLORS } from "../statusColors";
+import { PRIORITY_COLORS } from "../priorityColors";
 
 interface TaskListProps {
   tasks: Task[];
@@ -35,6 +36,20 @@ function TaskList({ tasks }: TaskListProps) {
             {TASK_STATUSES.map((status) => (
               <option key={status} value={status} style={{ backgroundColor: STATUS_COLORS[status], color: "#fff" }}>
                 {status.replace("_", " ")}
+              </option>
+            ))}
+          </select>
+          <select
+            className="priority-select"
+            value={task.priority}
+            style={{ backgroundColor: PRIORITY_COLORS[task.priority], color: "#fff" }}
+            onChange={(event) =>
+              updateTask.mutate({ id: task.id, input: { priority: event.target.value as TaskPriority } })
+            }
+          >
+            {TASK_PRIORITIES.map((priority) => (
+              <option key={priority} value={priority} style={{ backgroundColor: PRIORITY_COLORS[priority], color: "#fff" }}>
+                {priority}
               </option>
             ))}
           </select>

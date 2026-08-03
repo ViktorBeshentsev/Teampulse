@@ -32,6 +32,22 @@ describe("listTasks", () => {
 
     expect(fetchMock).toHaveBeenCalledWith("/tasks?status=in_progress");
   });
+
+  it("appends a priority query when given", async () => {
+    const fetchMock = mockFetchOnce({ json: async () => [] });
+
+    await listTasks(undefined, "high");
+
+    expect(fetchMock).toHaveBeenCalledWith("/tasks?priority=high");
+  });
+
+  it("combines status and priority queries when both are given", async () => {
+    const fetchMock = mockFetchOnce({ json: async () => [] });
+
+    await listTasks("done", "urgent");
+
+    expect(fetchMock).toHaveBeenCalledWith("/tasks?status=done&priority=urgent");
+  });
 });
 
 describe("createTask", () => {

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { TASK_STATUSES } from "@teampulse/shared";
-import type { TaskStatus } from "@teampulse/shared";
+import { TASK_PRIORITIES, TASK_STATUSES } from "@teampulse/shared";
+import type { TaskPriority, TaskStatus } from "@teampulse/shared";
 import { useCreateTask } from "../hooks/useTasks";
 import { STATUS_COLORS } from "../statusColors";
+import { PRIORITY_COLORS } from "../priorityColors";
 import Modal from "./Modal";
 
 interface CreateTaskModalProps {
@@ -15,6 +16,7 @@ function CreateTaskModal({ onClose }: CreateTaskModalProps) {
   const [description, setDescription] = useState("");
   const [assignee, setAssignee] = useState("");
   const [status, setStatus] = useState<TaskStatus>("todo");
+  const [priority, setPriority] = useState<TaskPriority>("medium");
   const createTask = useCreateTask();
 
   const handleSubmit = (event: FormEvent) => {
@@ -28,6 +30,7 @@ function CreateTaskModal({ onClose }: CreateTaskModalProps) {
         description: description.trim() || undefined,
         assignee: assignee.trim() || undefined,
         status,
+        priority,
       },
       { onSuccess: onClose },
     );
@@ -68,6 +71,20 @@ function CreateTaskModal({ onClose }: CreateTaskModalProps) {
           {TASK_STATUSES.map((s) => (
             <option key={s} value={s} style={{ backgroundColor: STATUS_COLORS[s], color: "#fff" }}>
               {s.replace("_", " ")}
+            </option>
+          ))}
+        </select>
+        <label htmlFor="task-priority">Priority</label>
+        <select
+          id="task-priority"
+          className="priority-select"
+          value={priority}
+          style={{ backgroundColor: PRIORITY_COLORS[priority], color: "#fff" }}
+          onChange={(event) => setPriority(event.target.value as TaskPriority)}
+        >
+          {TASK_PRIORITIES.map((p) => (
+            <option key={p} value={p} style={{ backgroundColor: PRIORITY_COLORS[p], color: "#fff" }}>
+              {p}
             </option>
           ))}
         </select>

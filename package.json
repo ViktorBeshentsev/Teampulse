@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel run dev",
     "lint": "eslint .",
-    "test": "pnpm -r run test"
+    "test": "pnpm -r --workspace-concurrency=1 run test"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

@@ -1,12 +1,13 @@
 import type {
   CreateTaskInput,
   Task,
+  TaskPriority,
   TaskStatus,
   UpdateTaskInput,
 } from "@teampulse/shared";
 
 export interface TaskRepository {
-  list(status?: TaskStatus): Promise<Task[]>;
+  list(status?: TaskStatus, priority?: TaskPriority): Promise<Task[]>;
   get(id: string): Promise<Task | undefined>;
   create(input: CreateTaskInput): Promise<Task>;
   update(id: string, input: UpdateTaskInput): Promise<Task | undefined>;
@@ -16,9 +17,11 @@ export interface TaskRepository {
 export class InMemoryTaskRepository implements TaskRepository {
   private readonly tasks = new Map<string, Task>();
 
-  async list(status?: TaskStatus): Promise<Task[]> {
+  async list(status?: TaskStatus, priority?: TaskPriority): Promise<Task[]> {
     const all = [...this.tasks.values()];
-    return status ? all.filter((task) => task.status === status) : all;
+    return all.filter(
+      (task) => (!status || task.status === status) && (!priority || task.priority === priority),
+    );
   }
 
   async get(id: string): Promise<Task | undefined> {
@@ -33,6 +36,7 @@ export class InMemoryTaskRepository implements TaskRepository {
       description: input.description,
       assignee: input.assignee,
       status: input.status ?? "todo",
+      priority: input.priority ?? "medium",
       createdAt: now,
       updatedAt: now,
     };

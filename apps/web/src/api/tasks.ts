@@ -1,4 +1,4 @@
-import type { CreateTaskInput, Task, TaskStatus, UpdateTaskInput } from "@teampulse/shared";
+import type { CreateTaskInput, Task, TaskPriority, TaskStatus, UpdateTaskInput } from "@teampulse/shared";
 
 async function parseResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -7,8 +7,15 @@ async function parseResponse<T>(res: Response): Promise<T> {
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
-export function listTasks(status?: TaskStatus): Promise<Task[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+export function listTasks(status?: TaskStatus, priority?: TaskPriority): Promise<Task[]> {
+  const params = new URLSearchParams();
+  if (status) {
+    params.set("status", status);
+  }
+  if (priority) {
+    params.set("priority", priority);
+  }
+  const query = params.toString() ? `?${params.toString()}` : "";
   return fetch(`/tasks${query}`).then((res) => parseResponse<Task[]>(res));
 }
 

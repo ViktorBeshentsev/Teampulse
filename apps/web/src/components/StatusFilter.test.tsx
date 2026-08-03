@@ -4,39 +4,38 @@ import { describe, expect, it, vi } from "vitest";
 import StatusFilter from "./StatusFilter";
 
 describe("StatusFilter", () => {
-  it("renders a button per status plus All", () => {
+  it("renders an option per status plus All", () => {
     render(<StatusFilter value="all" onChange={() => {}} />);
 
-    expect(screen.getByRole("button", { name: "All" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "todo" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "in progress" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "review" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "done" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "All statuses" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "todo" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "in progress" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "review" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "done" })).toBeInTheDocument();
   });
 
-  it("marks the active status", () => {
+  it("reflects the selected status", () => {
     render(<StatusFilter value="done" onChange={() => {}} />);
 
-    expect(screen.getByRole("button", { name: "done" })).toHaveClass("active");
-    expect(screen.getByRole("button", { name: "All" })).not.toHaveClass("active");
+    expect(screen.getByRole("combobox", { name: "Status filter" })).toHaveValue("done");
   });
 
-  it("calls onChange with the clicked status", async () => {
+  it("calls onChange with the selected status", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
     render(<StatusFilter value="all" onChange={onChange} />);
 
-    await user.click(screen.getByRole("button", { name: "review" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Status filter" }), "review");
 
     expect(onChange).toHaveBeenCalledWith("review");
   });
 
-  it("calls onChange with 'all' when the All button is clicked", async () => {
+  it("calls onChange with 'all' when All is selected", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
     render(<StatusFilter value="done" onChange={onChange} />);
 
-    await user.click(screen.getByRole("button", { name: "All" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Status filter" }), "all");
 
     expect(onChange).toHaveBeenCalledWith("all");
   });

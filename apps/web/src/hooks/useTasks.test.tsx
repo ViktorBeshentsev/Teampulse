@@ -22,13 +22,13 @@ describe("useTasks", () => {
     vi.mocked(api.deleteTask).mockReset();
   });
 
-  it("fetches tasks with no status filter", async () => {
+  it("fetches tasks with no filters", async () => {
     vi.mocked(api.listTasks).mockResolvedValue([]);
 
     const { result } = renderHook(() => useTasks(), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(api.listTasks).toHaveBeenCalledWith(undefined);
+    expect(api.listTasks).toHaveBeenCalledWith(undefined, undefined);
   });
 
   it("passes the status filter through to listTasks", async () => {
@@ -36,7 +36,15 @@ describe("useTasks", () => {
 
     renderHook(() => useTasks("done"), { wrapper: createWrapper() });
 
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("done"));
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("done", undefined));
+  });
+
+  it("passes the priority filter through to listTasks", async () => {
+    vi.mocked(api.listTasks).mockResolvedValue([]);
+
+    renderHook(() => useTasks(undefined, "high"), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith(undefined, "high"));
   });
 
   it("invalidates tasks on a successful create", async () => {
@@ -44,6 +52,7 @@ describe("useTasks", () => {
       id: "1",
       title: "New",
       status: "todo",
+      priority: "medium",
       createdAt: "",
       updatedAt: "",
     });
@@ -62,6 +71,7 @@ describe("useTasks", () => {
       id: "1",
       title: "New",
       status: "done",
+      priority: "medium",
       createdAt: "",
       updatedAt: "",
     });

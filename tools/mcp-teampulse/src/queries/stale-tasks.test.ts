@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type pg from "pg";
 import { createPool } from "../db/pool.js";
 import { runMigrations } from "../db/schema.js";
@@ -15,7 +15,7 @@ describe("findStaleTasks", () => {
     await runMigrations(pool);
   });
 
-  afterEach(async () => {
+  beforeEach(async () => {
     await pool.query("TRUNCATE tasks, task_events RESTART IDENTITY CASCADE");
   });
 

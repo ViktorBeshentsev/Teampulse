@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateTaskInput, TaskStatus, UpdateTaskInput } from "@teampulse/shared";
+import type { CreateTaskInput, TaskPriority, TaskStatus, UpdateTaskInput } from "@teampulse/shared";
 import { createTask, deleteTask, listTasks, updateTask } from "../api/tasks";
 
-const tasksKey = (status?: TaskStatus) => ["tasks", status ?? "all"] as const;
+const tasksKey = (status?: TaskStatus, priority?: TaskPriority) =>
+  ["tasks", status ?? "all", priority ?? "all"] as const;
 
-export function useTasks(status?: TaskStatus) {
+export function useTasks(status?: TaskStatus, priority?: TaskPriority) {
   return useQuery({
-    queryKey: tasksKey(status),
-    queryFn: () => listTasks(status),
+    queryKey: tasksKey(status, priority),
+    queryFn: () => listTasks(status, priority),
   });
 }
 

@@ -18,7 +18,7 @@ What the product becomes in its final form, and what's built today.
 
 | Module | What it is in the final form | Status |
 | --- | --- | --- |
-| Tasks | Task board: create, statuses, assignees, priorities, due dates, filters and search. The heart of the product. | **Built** — CRUD, status filtering, and free-text assignees exist (`.claude/docs/api.md`, `.claude/docs/web.md`); priorities, due dates, and search are not yet implemented. |
+| Tasks | Task board: create, statuses, assignees, priorities, due dates, filters and search. The heart of the product. | **Built** — CRUD, status/priority filtering, free-text assignees, and priorities (low/medium/high/urgent, default medium) exist (`.claude/docs/api.md`, `.claude/docs/web.md`); due dates and search are not yet implemented. |
 | Notes | Markdown notes attached to a task or standalone, with edit history. | Planned |
 | Analytics | Dashboard in numbers: tasks by status, workload by assignee, average time-to-close, trend over a period. The data source for reports. | Planned — the underlying data (`task_events` history, per-assignee grouping) now exists in Postgres and is queryable via `tools/mcp-teampulse` (see `.claude/docs/mcp-teampulse.md`), but there is no `apps/web`/`apps/api` surface yet for the product's own user roles to reach it. |
 | Integrations | Two-way link with GitHub: task ↔ issue, plus the status of a linked PR. | Planned |

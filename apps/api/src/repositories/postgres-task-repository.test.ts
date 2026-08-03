@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type pg from "pg";
 import { createPool } from "../db/pool.js";
 import { runMigrations } from "../db/schema.js";
@@ -17,7 +17,7 @@ describe("PostgresTaskRepository", () => {
     repo = new PostgresTaskRepository(pool);
   });
 
-  afterEach(async () => {
+  beforeEach(async () => {
     await pool.query("TRUNCATE tasks, task_events RESTART IDENTITY CASCADE");
   });
 
@@ -29,12 +29,19 @@ describe("PostgresTaskRepository", () => {
     const task = await repo.create({ title: "Write docs", assignee: "alice" });
 
     expect(task.status).toBe("todo");
+    expect(task.priority).toBe("medium");
     expect(task.assignee).toBe("alice");
     expect(await repo.list()).toEqual([task]);
 
     const { rows } = await pool.query("SELECT * FROM task_events WHERE task_id = $1", [task.id]);
     expect(rows).toHaveLength(1);
     expect(rows[0].event_type).toBe("created");
+  });
+
+  it("creates a task with an explicit priority", async () => {
+    const task = await repo.create({ title: "Write docs", priority: "urgent" });
+
+    expect(task.priority).toBe("urgent");
   });
 
   it("gets a task by id", async () => {
@@ -63,6 +70,20 @@ describe("PostgresTaskRepository", () => {
     expect(await repo.update("00000000-0000-0000-0000-000000000000", { status: "done" })).toBeUndefined();
   });
 
+  it("updates a task's priority and records an updated event", async () => {
+    const task = await repo.create({ title: "Write docs" });
+
+    const updated = await repo.update(task.id, { priority: "high" });
+
+    expect(updated?.priority).toBe("high");
+
+    const { rows } = await pool.query(
+      "SELECT * FROM task_events WHERE task_id = $1 ORDER BY created_at",
+      [task.id],
+    );
+    expect(rows.map((r) => r.event_type)).toEqual(["created", "updated"]);
+  });
+
   it("filters by status", async () => {
     const todo = await repo.create({ title: "Todo task" });
     const done = await repo.create({ title: "Done task" });
@@ -71,6 +92,15 @@ describe("PostgresTaskRepository", () => {
     expect(await repo.list("todo")).toEqual([todo]);
     const doneList = await repo.list("done");
     expect(doneList).toEqual([{ ...done, status: "done", updatedAt: expect.any(String) }]);
+  });
+
+  it("filters by priority, and by status and priority together", async () => {
+    const low = await repo.create({ title: "Low task", priority: "low" });
+    const highTodo = await repo.create({ title: "High task", priority: "high" });
+    await repo.create({ title: "High done task", priority: "high", status: "done" });
+
+    expect(await repo.list(undefined, "low")).toEqual([low]);
+    expect(await repo.list("todo", "high")).toEqual([highTodo]);
   });
 
   it("removes a task, keeping its event trail with task_id set to null", async () => {

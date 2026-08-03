@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTaskSchema, taskStatusSchema, updateTaskSchema } from "./schemas.js";
+import { createTaskSchema, taskPrioritySchema, taskStatusSchema, updateTaskSchema } from "./schemas.js";
 
 describe("createTaskSchema", () => {
   it("accepts a title-only input", () => {
@@ -19,6 +19,15 @@ describe("createTaskSchema", () => {
   it("rejects an empty assignee", () => {
     expect(() => createTaskSchema.parse({ title: "Write docs", assignee: "" })).toThrow();
   });
+
+  it("accepts a priority", () => {
+    const result = createTaskSchema.parse({ title: "Write docs", priority: "high" });
+    expect(result).toEqual({ title: "Write docs", priority: "high" });
+  });
+
+  it("rejects an invalid priority", () => {
+    expect(() => createTaskSchema.parse({ title: "Write docs", priority: "urgent-ish" })).toThrow();
+  });
 });
 
 describe("updateTaskSchema", () => {
@@ -28,6 +37,10 @@ describe("updateTaskSchema", () => {
 
   it("accepts an assignee-only patch", () => {
     expect(() => updateTaskSchema.parse({ assignee: "bob" })).not.toThrow();
+  });
+
+  it("accepts a priority-only patch", () => {
+    expect(() => updateTaskSchema.parse({ priority: "urgent" })).not.toThrow();
   });
 
   it("rejects an empty object", () => {
@@ -42,5 +55,15 @@ describe("taskStatusSchema", () => {
 
   it("rejects an unknown status", () => {
     expect(() => taskStatusSchema.parse("archived")).toThrow();
+  });
+});
+
+describe("taskPrioritySchema", () => {
+  it("accepts a known priority", () => {
+    expect(taskPrioritySchema.parse("urgent")).toBe("urgent");
+  });
+
+  it("rejects an unknown priority", () => {
+    expect(() => taskPrioritySchema.parse("critical")).toThrow();
   });
 });

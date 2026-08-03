@@ -14,6 +14,7 @@ const baseTask: Task = {
   id: "1",
   title: "Write docs",
   status: "todo",
+  priority: "medium",
   createdAt: "",
   updatedAt: "",
 };
@@ -55,9 +56,18 @@ describe("TaskList", () => {
     const user = userEvent.setup();
     render(<TaskList tasks={[baseTask]} />);
 
-    await user.selectOptions(screen.getByRole("combobox"), "done");
+    await user.selectOptions(screen.getAllByRole("combobox")[0], "done");
 
     expect(updateMutate).toHaveBeenCalledWith({ id: "1", input: { status: "done" } });
+  });
+
+  it("updates priority via the select", async () => {
+    const user = userEvent.setup();
+    render(<TaskList tasks={[baseTask]} />);
+
+    await user.selectOptions(screen.getAllByRole("combobox")[1], "urgent");
+
+    expect(updateMutate).toHaveBeenCalledWith({ id: "1", input: { priority: "urgent" } });
   });
 
   it("deletes a task on button click", async () => {

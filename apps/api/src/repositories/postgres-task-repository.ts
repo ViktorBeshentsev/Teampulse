@@ -2,6 +2,7 @@ import type pg from "pg";
 import type {
   CreateTaskInput,
   Task,
+  TaskPriority,
   TaskStatus,
   UpdateTaskInput,
 } from "@teampulse/shared";
@@ -13,6 +14,7 @@ interface TaskRow {
   description: string | null;
   assignee: string | null;
   status: TaskStatus;
+  priority: TaskPriority;
   created_at: Date;
   updated_at: Date;
 }
@@ -24,6 +26,7 @@ function mapRow(row: TaskRow): Task {
     description: row.description ?? undefined,
     assignee: row.assignee ?? undefined,
     status: row.status,
+    priority: row.priority,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
@@ -32,10 +35,19 @@ function mapRow(row: TaskRow): Task {
 export class PostgresTaskRepository implements TaskRepository {
   constructor(private readonly pool: pg.Pool) {}
 
-  async list(status?: TaskStatus): Promise<Task[]> {
-    const { rows } = status
-      ? await this.pool.query<TaskRow>(`SELECT * FROM tasks WHERE status = $1 ORDER BY created_at`, [status])
-      : await this.pool.query<TaskRow>(`SELECT * FROM tasks ORDER BY created_at`);
+  async list(status?: TaskStatus, priority?: TaskPriority): Promise<Task[]> {
+    const conditions: string[] = [];
+    const params: (TaskStatus | TaskPriority)[] = [];
+    if (status) {
+      params.push(status);
+      conditions.push(`status = $${params.length}`);
+    }
+    if (priority) {
+      params.push(priority);
+      conditions.push(`priority = $${params.length}`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+    const { rows } = await this.pool.query<TaskRow>(`SELECT * FROM tasks ${where} ORDER BY created_at`, params);
     return rows.map(mapRow);
   }
 
@@ -50,10 +62,11 @@ export class PostgresTaskRepository implements TaskRepository {
       await client.query("BEGIN");
       const id = crypto.randomUUID();
       const status = input.status ?? "todo";
+      const priority = input.priority ?? "medium";
       const { rows } = await client.query<TaskRow>(
-        `INSERT INTO tasks (id, title, description, assignee, status)
-         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-        [id, input.title, input.description ?? null, input.assignee ?? null, status],
+        `INSERT INTO tasks (id, title, description, assignee, status, priority)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [id, input.title, input.description ?? null, input.assignee ?? null, status, priority],
       );
       const task = mapRow(rows[0]);
       await client.query(
@@ -80,10 +93,18 @@ export class PostgresTaskRepository implements TaskRepository {
            description = COALESCE($3, description),
            assignee = COALESCE($4, assignee),
            status = COALESCE($5, status),
+           priority = COALESCE($6, priority),
            updated_at = now()
          WHERE id = $1
          RETURNING *`,
-        [id, input.title ?? null, input.description ?? null, input.assignee ?? null, input.status ?? null],
+        [
+          id,
+          input.title ?? null,
+          input.description ?? null,
+          input.assignee ?? null,
+          input.status ?? null,
+          input.priority ?? null,
+        ],
       );
       if (rows.length === 0) {
         await client.query("ROLLBACK");

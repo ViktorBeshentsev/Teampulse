@@ -13,6 +13,8 @@ export const SCHEMA_SQL = `
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'medium';
+
   CREATE TABLE IF NOT EXISTS task_events (
     id BIGSERIAL PRIMARY KEY,
     task_id UUID REFERENCES tasks(id) ON DELETE SET NULL,

@@ -47,7 +47,7 @@ describe("App", () => {
     const user = userEvent.setup();
     renderApp();
 
-    await user.click(screen.getByRole("button", { name: "New task" }));
+    await user.click(screen.getByRole("button", { name: "+ New task" }));
     expect(screen.getByRole("heading", { name: "New task" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -59,7 +59,7 @@ describe("App", () => {
   it("renders the fetched tasks", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ status: "ok" }) }));
     vi.mocked(api.listTasks).mockResolvedValue([
-      { id: "1", title: "Write docs", status: "todo", createdAt: "", updatedAt: "" },
+      { id: "1", title: "Write docs", status: "todo", priority: "medium", createdAt: "", updatedAt: "" },
     ]);
 
     renderApp();
@@ -73,7 +73,16 @@ describe("App", () => {
 
     renderApp();
 
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("done"));
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("done", undefined));
+  });
+
+  it("passes a non-'all' stored priority filter through to useTasks", async () => {
+    localStorage.setItem("teampulse.priorityFilter", "urgent");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ status: "ok" }) }));
+
+    renderApp();
+
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith(undefined, "urgent"));
   });
 
   it("shows an error message when the task list fails to load", async () => {
