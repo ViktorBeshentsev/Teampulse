@@ -13,6 +13,8 @@ pnpm lint          # run ESLint across the whole repo
 pnpm test          # run every package's test script (Vitest)
 ```
 
+`docker compose up app` runs the same `pnpm dev` inside a container (see `Dockerfile.dev`/`docker-compose.yml`) — an alternative to running it on the host, useful so you don't need Node/pnpm installed locally. Source is bind-mounted for hot reload; `docker compose up postgres` separately runs a local Postgres sandbox (used by the `postgres` MCP server, unrelated to `apps/api`'s storage).
+
 `pnpm dev` and `pnpm test` both run via `pnpm -r [--parallel] run <script>`, which only invokes that script in workspace packages that define it. `packages/shared` has no `dev` script (it's not a running app), but all three packages have `test`.
 
 To work on a single package:

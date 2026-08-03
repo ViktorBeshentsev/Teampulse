@@ -1,6 +1,6 @@
 # apps/web
 
-Vite + React 18 + TypeScript, ESM, dev server via `vite` (`pnpm --filter @teampulse/web dev`), default port 5173 (Vite bumps to the next free port if taken).
+Vite + React 18 + TypeScript, ESM, dev server via `vite` (`pnpm --filter @teampulse/web dev`), default port 5173 (Vite bumps to the next free port if taken). Also runnable via `docker compose up app` (root `Dockerfile.dev`/`docker-compose.yml`), which runs the same root `pnpm dev` inside a container alongside `apps/api`; `server.host: true` in `vite.config.ts` makes the dev server reachable from outside the container (and from other devices during native dev).
 
 ## Dev-time API access
 
