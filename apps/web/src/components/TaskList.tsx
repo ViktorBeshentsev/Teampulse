@@ -22,6 +22,7 @@ function TaskList({ tasks }: TaskListProps) {
           <div className="task-item-main">
             <span className="task-title">{task.title}</span>
             {task.description && <span className="task-description">{task.description}</span>}
+            {task.assignee && <span className="task-assignee">{task.assignee}</span>}
           </div>
           <select
             className="status-select"

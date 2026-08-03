@@ -38,22 +38,23 @@ describe("CreateTaskModal", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: undefined, status: "done" },
+      { title: "New task", description: undefined, assignee: undefined, status: "done" },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
   });
 
-  it("submits trimmed title/description and closes on success", async () => {
+  it("submits trimmed title/description/assignee and closes on success", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
     render(<CreateTaskModal onClose={onClose} />);
 
     await user.type(screen.getByLabelText("Title"), "  New task  ");
     await user.type(screen.getByLabelText("Description"), "  details  ");
+    await user.type(screen.getByLabelText("Assignee"), "  alice  ");
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: "details", status: "todo" },
+      { title: "New task", description: "details", assignee: "alice", status: "todo" },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
 

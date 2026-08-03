@@ -8,7 +8,7 @@ export async function taskRoutes(app: FastifyInstance, repository: TaskRepositor
     const query = request.query as { status?: string };
     try {
       const status = query.status ? taskStatusSchema.parse(query.status) : undefined;
-      return repository.list(status);
+      return await repository.list(status);
     } catch (error) {
       return handleZodError(error, reply);
     }
@@ -16,7 +16,7 @@ export async function taskRoutes(app: FastifyInstance, repository: TaskRepositor
 
   app.get("/tasks/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const task = repository.get(id);
+    const task = await repository.get(id);
     if (!task) {
       return reply.status(404).send({ error: "Task not found" });
     }
@@ -26,7 +26,7 @@ export async function taskRoutes(app: FastifyInstance, repository: TaskRepositor
   app.post("/tasks", async (request, reply) => {
     try {
       const input = createTaskSchema.parse(request.body);
-      const task = repository.create(input);
+      const task = await repository.create(input);
       return reply.status(201).send(task);
     } catch (error) {
       return handleZodError(error, reply);
@@ -37,7 +37,7 @@ export async function taskRoutes(app: FastifyInstance, repository: TaskRepositor
     const { id } = request.params as { id: string };
     try {
       const input = updateTaskSchema.parse(request.body);
-      const task = repository.update(id, input);
+      const task = await repository.update(id, input);
       if (!task) {
         return reply.status(404).send({ error: "Task not found" });
       }
@@ -49,7 +49,7 @@ export async function taskRoutes(app: FastifyInstance, repository: TaskRepositor
 
   app.delete("/tasks/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const removed = repository.remove(id);
+    const removed = await repository.remove(id);
     if (!removed) {
       return reply.status(404).send({ error: "Task not found" });
     }

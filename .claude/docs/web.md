@@ -18,8 +18,8 @@ Vite + React 18 + TypeScript, ESM, dev server via `vite` (`pnpm --filter @teampu
 ## Components (`src/components/`)
 
 - `StatusFilter.tsx` — pure, presentational: a row of buttons (`All` + each `TaskStatus`, colored via `src/statusColors.ts`), calls `onChange` with the clicked value. No data fetching, no persistence — that's `useStatusFilter`'s job.
-- `TaskList.tsx` — renders `Task[]`, wires each row's status `<select>` to `useUpdateTask` and its Delete button to `useDeleteTask`.
-- `CreateTaskModal.tsx` — controlled form (title required, description optional) that calls `useCreateTask`, closing itself (`onClose`) on success.
+- `TaskList.tsx` — renders `Task[]`, wires each row's status `<select>` to `useUpdateTask` and its Delete button to `useDeleteTask`. Shows the assignee (if set) next to the description.
+- `CreateTaskModal.tsx` — controlled form (title required, description/assignee optional, free-text) that calls `useCreateTask`, closing itself (`onClose`) on success.
 - `Modal.tsx` — generic backdrop/panel wrapper (click-outside and Escape both close it); `CreateTaskModal` is its only current consumer.
 
 `App.tsx` owns the `statusFilter` (via `useStatusFilter`) and `isModalOpen` state and composes the above; it also independently fetches `/health` on mount (not via React Query) to show the `API: <status>` line.

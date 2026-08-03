@@ -13,6 +13,7 @@ interface CreateTaskModalProps {
 function CreateTaskModal({ onClose }: CreateTaskModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [assignee, setAssignee] = useState("");
   const [status, setStatus] = useState<TaskStatus>("todo");
   const createTask = useCreateTask();
 
@@ -22,7 +23,12 @@ function CreateTaskModal({ onClose }: CreateTaskModalProps) {
       return;
     }
     createTask.mutate(
-      { title: title.trim(), description: description.trim() || undefined, status },
+      {
+        title: title.trim(),
+        description: description.trim() || undefined,
+        assignee: assignee.trim() || undefined,
+        status,
+      },
       { onSuccess: onClose },
     );
   };
@@ -44,6 +50,12 @@ function CreateTaskModal({ onClose }: CreateTaskModalProps) {
           id="task-description"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
+        />
+        <label htmlFor="task-assignee">Assignee</label>
+        <input
+          id="task-assignee"
+          value={assignee}
+          onChange={(event) => setAssignee(event.target.value)}
         />
         <label htmlFor="task-status">Status</label>
         <select

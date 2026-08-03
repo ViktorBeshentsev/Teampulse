@@ -6,6 +6,7 @@ export interface Task {
   id: string;
   title: string;
   description?: string;
+  assignee?: string;
   status: TaskStatus;
   createdAt: string;
   updatedAt: string;

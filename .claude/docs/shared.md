@@ -6,14 +6,14 @@
 
 - `TASK_STATUSES` — the canonical status tuple: `["todo", "in_progress", "review", "done"]`. This is the single source of truth for valid statuses; both `schemas.ts` and the UI (`StatusFilter`, `TaskList`) iterate this array rather than hardcoding the list.
 - `TaskStatus` — derived from `TASK_STATUSES`.
-- `Task` — the full task shape returned by the API (`id`, `title`, `description?`, `status`, `createdAt`, `updatedAt`).
+- `Task` — the full task shape returned by the API (`id`, `title`, `description?`, `assignee?`, `status`, `createdAt`, `updatedAt`). `assignee` is a free-text string — there's no fixed user roster in the codebase; an absent/`undefined` assignee is "unassigned".
 
 ## `src/schemas.ts`
 
 Zod schemas used by `apps/api`'s route handlers to validate request input:
 
 - `taskStatusSchema` — `z.enum(TASK_STATUSES)`.
-- `createTaskSchema` — `{ title: non-empty string, description?: non-empty string }`.
+- `createTaskSchema` — `{ title: non-empty string, description?: non-empty string, assignee?: non-empty string }`.
 - `updateTaskSchema` — all fields optional, but `.refine`d to reject an empty object (at least one field must be present).
 - `CreateTaskInput` / `UpdateTaskInput` — inferred from the two schemas above; these are the types `apps/web`'s `src/api/tasks.ts` and `apps/api`'s repository use for input, so schema and type stay in sync automatically.
 

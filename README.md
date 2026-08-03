@@ -9,13 +9,15 @@ There's no authentication — it's designed around a small, trusted internal tea
 pnpm workspace monorepo:
 
 - **`apps/web`** — Vite + React 18 + TypeScript
-- **`apps/api`** — Fastify + TypeScript
+- **`apps/api`** — Fastify + TypeScript, backed by Postgres
 - **`packages/shared`** — Zod schemas and types shared between web and api
+- **`tools/mcp-teampulse`** — internal MCP server tooling (workload/staleness queries), not part of the product itself
 
 ## Prerequisites
 
 - Node.js
 - pnpm (pinned via `packageManager` in `package.json`, currently `9.15.9`)
+- A reachable Postgres — `docker compose up -d postgres` (see below), or a local instance matching `DATABASE_URL`. Required for `apps/api` to start, in dev and for its tests.
 - Docker, only if you'd rather run the stack in containers than install Node/pnpm locally
 
 ## Getting started
@@ -33,7 +35,7 @@ Alternatively, without installing Node/pnpm locally:
 docker compose up app
 ```
 
-This runs the same `pnpm dev` inside a container, with the same ports. `docker compose up postgres` separately starts a local Postgres instance (used for MCP tooling in this repo — unrelated to the API, which has no database of its own).
+This runs the same `pnpm dev` inside a container, with the same ports. `docker compose up postgres` starts the Postgres instance that backs `apps/api` itself (tasks + task history), as well as the `postgres` and `mcp-teampulse` MCP servers used in this repo.
 
 ## Scripts
 
@@ -57,8 +59,9 @@ pnpm --filter @teampulse/web test   # or @teampulse/api / @teampulse/shared
 ## Project structure
 
 - [`apps/web`](.claude/docs/web.md) — the task board UI: components, hooks, and data-fetching layer
-- [`apps/api`](.claude/docs/api.md) — REST API: routes, validation, in-memory task repository
+- [`apps/api`](.claude/docs/api.md) — REST API: routes, validation, Postgres-backed task repository
 - [`packages/shared`](.claude/docs/shared.md) — `Task`/`TaskStatus` types and Zod schemas both apps build on
+- [`tools/mcp-teampulse`](.claude/docs/mcp-teampulse.md) — MCP server exposing team-workload and stale-task queries
 
 Each linked doc has the detailed module/route/component breakdown.
 

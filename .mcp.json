@@ -13,6 +13,13 @@
       "env": {
         "DATABASE_URI": "${DATABASE_URI}"
       }
+    },
+    "mcp-teampulse": {
+      "command": "pnpm",
+      "args": ["--filter", "@teampulse/mcp-teampulse", "exec", "tsx", "src/index.ts"],
+      "env": {
+        "DATABASE_URL": "${DATABASE_URL}"
+      }
     }
   }
 }

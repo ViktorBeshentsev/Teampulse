@@ -45,6 +45,12 @@ describe("TaskList", () => {
     expect(screen.getByText("Details")).toBeInTheDocument();
   });
 
+  it("renders the assignee when present", () => {
+    render(<TaskList tasks={[{ ...baseTask, assignee: "alice" }]} />);
+
+    expect(screen.getByText("alice")).toBeInTheDocument();
+  });
+
   it("updates status via the select", async () => {
     const user = userEvent.setup();
     render(<TaskList tasks={[baseTask]} />);

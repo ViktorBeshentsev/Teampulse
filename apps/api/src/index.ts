@@ -1,9 +1,13 @@
 import Fastify from "fastify";
-import { InMemoryTaskRepository } from "./repositories/task-repository.js";
+import { createPool } from "./db/pool.js";
+import { runMigrations } from "./db/schema.js";
+import { PostgresTaskRepository } from "./repositories/postgres-task-repository.js";
 import { taskRoutes } from "./routes/tasks.js";
 
 const app = Fastify();
-const taskRepository = new InMemoryTaskRepository();
+const pool = createPool();
+await runMigrations(pool);
+const taskRepository = new PostgresTaskRepository(pool);
 
 app.get("/health", async () => {
   return { status: "ok" };

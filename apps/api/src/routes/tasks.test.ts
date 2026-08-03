@@ -117,13 +117,13 @@ describe("task routes", () => {
 
   it("propagates a non-validation error instead of swallowing it", async () => {
     const failingRepository: TaskRepository = {
-      list: () => [],
-      get: () => undefined,
-      create: () => {
+      list: async () => [],
+      get: async () => undefined,
+      create: async () => {
         throw new Error("boom");
       },
-      update: () => undefined,
-      remove: () => false,
+      update: async () => undefined,
+      remove: async () => false,
     };
     const customApp = Fastify();
     await taskRoutes(customApp, failingRepository);

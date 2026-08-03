@@ -6,31 +6,32 @@ import type {
 } from "@teampulse/shared";
 
 export interface TaskRepository {
-  list(status?: TaskStatus): Task[];
-  get(id: string): Task | undefined;
-  create(input: CreateTaskInput): Task;
-  update(id: string, input: UpdateTaskInput): Task | undefined;
-  remove(id: string): boolean;
+  list(status?: TaskStatus): Promise<Task[]>;
+  get(id: string): Promise<Task | undefined>;
+  create(input: CreateTaskInput): Promise<Task>;
+  update(id: string, input: UpdateTaskInput): Promise<Task | undefined>;
+  remove(id: string): Promise<boolean>;
 }
 
 export class InMemoryTaskRepository implements TaskRepository {
   private readonly tasks = new Map<string, Task>();
 
-  list(status?: TaskStatus): Task[] {
+  async list(status?: TaskStatus): Promise<Task[]> {
     const all = [...this.tasks.values()];
     return status ? all.filter((task) => task.status === status) : all;
   }
 
-  get(id: string): Task | undefined {
+  async get(id: string): Promise<Task | undefined> {
     return this.tasks.get(id);
   }
 
-  create(input: CreateTaskInput): Task {
+  async create(input: CreateTaskInput): Promise<Task> {
     const now = new Date().toISOString();
     const task: Task = {
       id: crypto.randomUUID(),
       title: input.title,
       description: input.description,
+      assignee: input.assignee,
       status: input.status ?? "todo",
       createdAt: now,
       updatedAt: now,
@@ -39,7 +40,7 @@ export class InMemoryTaskRepository implements TaskRepository {
     return task;
   }
 
-  update(id: string, input: UpdateTaskInput): Task | undefined {
+  async update(id: string, input: UpdateTaskInput): Promise<Task | undefined> {
     const existing = this.tasks.get(id);
     if (!existing) {
       return undefined;
@@ -53,7 +54,7 @@ export class InMemoryTaskRepository implements TaskRepository {
     return updated;
   }
 
-  remove(id: string): boolean {
+  async remove(id: string): Promise<boolean> {
     return this.tasks.delete(id);
   }
 }
