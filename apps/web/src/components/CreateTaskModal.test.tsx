@@ -2,10 +2,15 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCreateTask } from "../hooks/useTasks";
+import { useUsers } from "../hooks/useUsers";
 import CreateTaskModal from "./CreateTaskModal";
 
 vi.mock("../hooks/useTasks", () => ({
   useCreateTask: vi.fn(),
+}));
+
+vi.mock("../hooks/useUsers", () => ({
+  useUsers: vi.fn(),
 }));
 
 describe("CreateTaskModal", () => {
@@ -17,6 +22,9 @@ describe("CreateTaskModal", () => {
       mutate,
       isPending: false,
     } as ReturnType<typeof useCreateTask>);
+    vi.mocked(useUsers).mockReturnValue({
+      data: [{ id: "u1", name: "Alice", email: "alice@example.com" }],
+    } as ReturnType<typeof useUsers>);
   });
 
   it("does not submit when the title is only whitespace", async () => {
@@ -38,23 +46,23 @@ describe("CreateTaskModal", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: undefined, assignee: undefined, status: "done", priority: "medium" },
+      { title: "New task", description: undefined, assigneeId: undefined, status: "done", priority: "medium" },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
   });
 
-  it("submits trimmed title/description/assignee and closes on success", async () => {
+  it("submits trimmed title/description and the selected assignee, closing on success", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
     render(<CreateTaskModal onClose={onClose} />);
 
     await user.type(screen.getByLabelText("Title"), "  New task  ");
     await user.type(screen.getByLabelText("Description"), "  details  ");
-    await user.type(screen.getByLabelText("Assignee"), "  alice  ");
+    await user.selectOptions(screen.getByLabelText("Assignee"), "u1");
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: "details", assignee: "alice", status: "todo", priority: "medium" },
+      { title: "New task", description: "details", assigneeId: "u1", status: "todo", priority: "medium" },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
 
@@ -72,7 +80,7 @@ describe("CreateTaskModal", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: undefined, assignee: undefined, status: "todo", priority: "urgent" },
+      { title: "New task", description: undefined, assigneeId: undefined, status: "todo", priority: "urgent" },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
   });

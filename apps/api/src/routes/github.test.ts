@@ -1,0 +1,85 @@
+import Fastify from "fastify";
+import { describe, expect, it } from "vitest";
+import type { Task } from "@teampulse/shared";
+import type { GithubClient } from "../github/client.js";
+import { InMemoryTaskRepository } from "../repositories/task-repository.js";
+import { githubRoutes } from "./github.js";
+
+async function buildApp(github: GithubClient, repository = new InMemoryTaskRepository()) {
+  const app = Fastify();
+  await githubRoutes(app, repository, github);
+  return { app, repository };
+}
+
+const fakeGithub: GithubClient = {
+  createIssue: async () => ({ number: 42, url: "https://github.com/o/r/issues/42" }),
+  findLinkedPullRequest: async () => null,
+};
+
+describe("github routes", () => {
+  it("creates a github issue for a task and links it", async () => {
+    const { app, repository } = await buildApp(fakeGithub);
+    const task = await repository.create({ title: "Write docs" });
+
+    const res = await app.inject({ method: "POST", url: `/tasks/${task.id}/github-issue` });
+
+    expect(res.statusCode).toBe(201);
+    const body = res.json() as Task;
+    expect(body.githubIssueNumber).toBe(42);
+    expect(body.githubIssueUrl).toBe("https://github.com/o/r/issues/42");
+  });
+
+  it("returns 404 when creating an issue for a missing task", async () => {
+    const { app } = await buildApp(fakeGithub);
+
+    const res = await app.inject({ method: "POST", url: "/tasks/missing/github-issue" });
+
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 409 when the task already has a linked issue", async () => {
+    const { app, repository } = await buildApp(fakeGithub);
+    const task = await repository.create({ title: "Write docs" });
+    await repository.linkGithubIssue(task.id, { number: 1, url: "https://github.com/o/r/issues/1" });
+
+    const res = await app.inject({ method: "POST", url: `/tasks/${task.id}/github-issue` });
+
+    expect(res.statusCode).toBe(409);
+  });
+
+  it("returns 404 for pr status on a missing task", async () => {
+    const { app } = await buildApp(fakeGithub);
+
+    const res = await app.inject({ method: "GET", url: "/tasks/missing/github-pr" });
+
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 404 for pr status on a task with no linked issue", async () => {
+    const { app, repository } = await buildApp(fakeGithub);
+    const task = await repository.create({ title: "Write docs" });
+
+    const res = await app.inject({ method: "GET", url: `/tasks/${task.id}/github-pr` });
+
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("returns the linked pull request status when one is found", async () => {
+    const github: GithubClient = {
+      createIssue: fakeGithub.createIssue,
+      findLinkedPullRequest: async () => ({
+        state: "open",
+        url: "https://github.com/o/r/pull/7",
+        title: "Fix the thing",
+      }),
+    };
+    const { app, repository } = await buildApp(github);
+    const task = await repository.create({ title: "Write docs" });
+    await repository.linkGithubIssue(task.id, { number: 42, url: "https://github.com/o/r/issues/42" });
+
+    const res = await app.inject({ method: "GET", url: `/tasks/${task.id}/github-pr` });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ state: "open", url: "https://github.com/o/r/pull/7", title: "Fix the thing" });
+  });
+});

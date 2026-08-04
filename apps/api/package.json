@@ -4,11 +4,13 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "seed": "tsx src/db/seed.ts",
     "test": "vitest run",
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@teampulse/shared": "workspace:*",
+    "drizzle-orm": "^0.45.2",
     "fastify": "^5.2.0",
     "pg": "^8.22.0",
     "zod": "^3.24.1"

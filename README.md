@@ -19,6 +19,7 @@ pnpm workspace monorepo:
 - pnpm (pinned via `packageManager` in `package.json`, currently `9.15.9`)
 - A reachable Postgres — `docker compose up -d postgres` (see below), or a local instance matching `DATABASE_URL`. Required for `apps/api` to start, in dev and for its tests.
 - Docker, only if you'd rather run the stack in containers than install Node/pnpm locally
+- A `GITHUB_PERSONAL_ACCESS_TOKEN` in `.env` with `repo` scope, and optionally `GITHUB_REPO` (`owner/repo`, defaults to `ViktorBeshentsevNIX/Teampulse`) — required for `apps/api` to start at all, since the Integrations module (`.claude/docs/api.md`) creates real GitHub issues via this token.
 
 ## Getting started
 
@@ -27,7 +28,13 @@ pnpm install
 pnpm dev
 ```
 
-This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health` and `/tasks` to the API, so the app just fetches same-origin paths.
+This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health`, `/tasks`, `/users`, and `/notes` to the API, so the app just fetches same-origin paths.
+
+To populate the database with demo data (5 users, ~30 tasks with varied statuses/priorities/assignees, and matching `task_events`):
+
+```bash
+pnpm --filter @teampulse/api seed
+```
 
 Alternatively, without installing Node/pnpm locally:
 

@@ -16,7 +16,7 @@ describe("findStaleTasks", () => {
   });
 
   beforeEach(async () => {
-    await pool.query("TRUNCATE tasks, task_events RESTART IDENTITY CASCADE");
+    await pool.query("TRUNCATE tasks, task_events, users RESTART IDENTITY CASCADE");
   });
 
   afterAll(async () => {

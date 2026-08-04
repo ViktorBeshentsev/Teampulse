@@ -3,7 +3,8 @@ import { TASK_STATUSES } from "@teampulse/shared";
 import type { TaskStatus } from "@teampulse/shared";
 
 export interface WorkloadRow {
-  assignee: string | null;
+  assigneeId: string | null;
+  assigneeName: string | null;
   counts: Record<TaskStatus, number>;
 }
 
@@ -12,16 +13,29 @@ function zeroedCounts(): Record<TaskStatus, number> {
 }
 
 export async function getTeamWorkload(pool: pg.Pool): Promise<WorkloadRow[]> {
-  const { rows } = await pool.query<{ assignee: string | null; status: TaskStatus; count: string }>(
-    `SELECT assignee, status, COUNT(*)::int AS count FROM tasks GROUP BY assignee, status`,
+  const { rows } = await pool.query<{
+    assignee_id: string | null;
+    assignee_name: string | null;
+    status: TaskStatus;
+    count: string;
+  }>(
+    `SELECT t.assignee_id, u.name AS assignee_name, t.status, COUNT(*)::int AS count
+     FROM tasks t
+     LEFT JOIN users u ON u.id = t.assignee_id
+     GROUP BY t.assignee_id, u.name, t.status`,
   );
 
-  const byAssignee = new Map<string | null, Record<TaskStatus, number>>();
+  const byAssignee = new Map<string | null, WorkloadRow>();
   for (const row of rows) {
-    const counts = byAssignee.get(row.assignee) ?? zeroedCounts();
-    counts[row.status] = Number(row.count);
-    byAssignee.set(row.assignee, counts);
+    const existing = byAssignee.get(row.assignee_id);
+    const entry = existing ?? {
+      assigneeId: row.assignee_id,
+      assigneeName: row.assignee_name,
+      counts: zeroedCounts(),
+    };
+    entry.counts[row.status] = Number(row.count);
+    byAssignee.set(row.assignee_id, entry);
   }
 
-  return [...byAssignee.entries()].map(([assignee, counts]) => ({ assignee, counts }));
+  return [...byAssignee.values()];
 }

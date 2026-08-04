@@ -12,6 +12,7 @@ export interface TaskRepository {
   create(input: CreateTaskInput): Promise<Task>;
   update(id: string, input: UpdateTaskInput): Promise<Task | undefined>;
   remove(id: string): Promise<boolean>;
+  linkGithubIssue(id: string, issue: { number: number; url: string }): Promise<Task | undefined>;
 }
 
 export class InMemoryTaskRepository implements TaskRepository {
@@ -34,7 +35,7 @@ export class InMemoryTaskRepository implements TaskRepository {
       id: crypto.randomUUID(),
       title: input.title,
       description: input.description,
-      assignee: input.assignee,
+      assigneeId: input.assigneeId,
       status: input.status ?? "todo",
       priority: input.priority ?? "medium",
       createdAt: now,
@@ -60,5 +61,20 @@ export class InMemoryTaskRepository implements TaskRepository {
 
   async remove(id: string): Promise<boolean> {
     return this.tasks.delete(id);
+  }
+
+  async linkGithubIssue(id: string, issue: { number: number; url: string }): Promise<Task | undefined> {
+    const existing = this.tasks.get(id);
+    if (!existing) {
+      return undefined;
+    }
+    const updated: Task = {
+      ...existing,
+      githubIssueNumber: issue.number,
+      githubIssueUrl: issue.url,
+      updatedAt: new Date().toISOString(),
+    };
+    this.tasks.set(id, updated);
+    return updated;
   }
 }

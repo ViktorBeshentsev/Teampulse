@@ -9,6 +9,7 @@ import { getTeamWorkload } from "./workload.js";
 // before `pnpm --filter @teampulse/mcp-teampulse test`.
 describe("getTeamWorkload", () => {
   let pool: pg.Pool;
+  let aliceId: string;
 
   beforeAll(async () => {
     pool = createPool();
@@ -16,31 +17,37 @@ describe("getTeamWorkload", () => {
   });
 
   beforeEach(async () => {
-    await pool.query("TRUNCATE tasks, task_events RESTART IDENTITY CASCADE");
+    await pool.query("TRUNCATE tasks, task_events, users RESTART IDENTITY CASCADE");
+    aliceId = crypto.randomUUID();
+    await pool.query("INSERT INTO users (id, name, email) VALUES ($1, 'Alice', 'alice@example.com')", [
+      aliceId,
+    ]);
   });
 
   afterAll(async () => {
     await pool.end();
   });
 
-  async function insertTask(id: string, assignee: string | null, status: string) {
+  async function insertTask(id: string, assigneeId: string | null, status: string) {
     await pool.query(
-      `INSERT INTO tasks (id, title, assignee, status) VALUES ($1, 'Task', $2, $3)`,
-      [id, assignee, status],
+      `INSERT INTO tasks (id, title, assignee_id, status) VALUES ($1, 'Task', $2, $3)`,
+      [id, assigneeId, status],
     );
   }
 
   it("groups counts by assignee and status, zero-filling missing statuses", async () => {
-    await insertTask("11111111-1111-1111-1111-111111111111", "alice", "todo");
-    await insertTask("22222222-2222-2222-2222-222222222222", "alice", "done");
+    await insertTask("11111111-1111-1111-1111-111111111111", aliceId, "todo");
+    await insertTask("22222222-2222-2222-2222-222222222222", aliceId, "done");
     await insertTask("33333333-3333-3333-3333-333333333333", null, "todo");
 
     const workload = await getTeamWorkload(pool);
 
-    const alice = workload.find((w) => w.assignee === "alice");
+    const alice = workload.find((w) => w.assigneeId === aliceId);
+    expect(alice?.assigneeName).toBe("Alice");
     expect(alice?.counts).toEqual({ todo: 1, in_progress: 0, review: 0, done: 1 });
 
-    const unassigned = workload.find((w) => w.assignee === null);
+    const unassigned = workload.find((w) => w.assigneeId === null);
+    expect(unassigned?.assigneeName).toBeNull();
     expect(unassigned?.counts).toEqual({ todo: 1, in_progress: 0, review: 0, done: 0 });
   });
 

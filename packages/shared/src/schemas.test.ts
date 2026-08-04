@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createTaskSchema, taskPrioritySchema, taskStatusSchema, updateTaskSchema } from "./schemas.js";
+import {
+  createNoteSchema,
+  createTaskSchema,
+  taskPrioritySchema,
+  taskStatusSchema,
+  updateNoteSchema,
+  updateTaskSchema,
+  userSchema,
+} from "./schemas.js";
 
 describe("createTaskSchema", () => {
   it("accepts a title-only input", () => {
@@ -11,13 +19,14 @@ describe("createTaskSchema", () => {
     expect(() => createTaskSchema.parse({ title: "" })).toThrow();
   });
 
-  it("accepts an assignee", () => {
-    const result = createTaskSchema.parse({ title: "Write docs", assignee: "alice" });
-    expect(result).toEqual({ title: "Write docs", assignee: "alice" });
+  it("accepts an assigneeId", () => {
+    const assigneeId = "11111111-1111-1111-1111-111111111111";
+    const result = createTaskSchema.parse({ title: "Write docs", assigneeId });
+    expect(result).toEqual({ title: "Write docs", assigneeId });
   });
 
-  it("rejects an empty assignee", () => {
-    expect(() => createTaskSchema.parse({ title: "Write docs", assignee: "" })).toThrow();
+  it("rejects a non-uuid assigneeId", () => {
+    expect(() => createTaskSchema.parse({ title: "Write docs", assigneeId: "alice" })).toThrow();
   });
 
   it("accepts a priority", () => {
@@ -35,8 +44,8 @@ describe("updateTaskSchema", () => {
     expect(() => updateTaskSchema.parse({ status: "done" })).not.toThrow();
   });
 
-  it("accepts an assignee-only patch", () => {
-    expect(() => updateTaskSchema.parse({ assignee: "bob" })).not.toThrow();
+  it("accepts an assigneeId-only patch", () => {
+    expect(() => updateTaskSchema.parse({ assigneeId: "11111111-1111-1111-1111-111111111111" })).not.toThrow();
   });
 
   it("accepts a priority-only patch", () => {
@@ -65,5 +74,71 @@ describe("taskPrioritySchema", () => {
 
   it("rejects an unknown priority", () => {
     expect(() => taskPrioritySchema.parse("critical")).toThrow();
+  });
+});
+
+describe("createNoteSchema", () => {
+  const authorId = "11111111-1111-1111-1111-111111111111";
+
+  it("accepts a standalone note (no taskId)", () => {
+    const result = createNoteSchema.parse({ authorId, body: "hello" });
+    expect(result).toEqual({ authorId, body: "hello" });
+  });
+
+  it("accepts a note attached to a task", () => {
+    const taskId = "22222222-2222-2222-2222-222222222222";
+    const result = createNoteSchema.parse({ taskId, authorId, body: "hello" });
+    expect(result).toEqual({ taskId, authorId, body: "hello" });
+  });
+
+  it("rejects a missing authorId", () => {
+    expect(() => createNoteSchema.parse({ body: "hello" })).toThrow();
+  });
+
+  it("rejects a non-uuid authorId", () => {
+    expect(() => createNoteSchema.parse({ authorId: "alice", body: "hello" })).toThrow();
+  });
+
+  it("rejects an empty body", () => {
+    expect(() => createNoteSchema.parse({ authorId, body: "" })).toThrow();
+  });
+
+  it("rejects a non-uuid taskId", () => {
+    expect(() => createNoteSchema.parse({ authorId, taskId: "not-a-task", body: "hello" })).toThrow();
+  });
+});
+
+describe("userSchema", () => {
+  const id = "11111111-1111-1111-1111-111111111111";
+
+  it("accepts a valid user", () => {
+    const result = userSchema.parse({ id, name: "Alice", email: "alice@example.com" });
+    expect(result).toEqual({ id, name: "Alice", email: "alice@example.com" });
+  });
+
+  it("rejects a non-uuid id", () => {
+    expect(() => userSchema.parse({ id: "alice", name: "Alice", email: "alice@example.com" })).toThrow();
+  });
+
+  it("rejects an empty name", () => {
+    expect(() => userSchema.parse({ id, name: "", email: "alice@example.com" })).toThrow();
+  });
+
+  it("rejects an invalid email", () => {
+    expect(() => userSchema.parse({ id, name: "Alice", email: "not-an-email" })).toThrow();
+  });
+});
+
+describe("updateNoteSchema", () => {
+  it("accepts a body update", () => {
+    expect(updateNoteSchema.parse({ body: "updated" })).toEqual({ body: "updated" });
+  });
+
+  it("rejects an empty body", () => {
+    expect(() => updateNoteSchema.parse({ body: "" })).toThrow();
+  });
+
+  it("rejects a missing body", () => {
+    expect(() => updateNoteSchema.parse({})).toThrow();
   });
 });

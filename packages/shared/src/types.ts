@@ -10,9 +10,26 @@ export interface Task {
   id: string;
   title: string;
   description?: string;
-  assignee?: string;
+  assigneeId?: string;
   status: TaskStatus;
   priority: TaskPriority;
+  githubIssueNumber?: number;
+  githubIssueUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface Note {
+  id: string;
+  taskId?: string;
+  authorId: string;
+  body: string;
   createdAt: string;
   updatedAt: string;
 }

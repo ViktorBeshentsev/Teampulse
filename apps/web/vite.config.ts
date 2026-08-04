@@ -8,6 +8,8 @@ export default defineConfig({
     proxy: {
       "/health": "http://localhost:3001",
       "/tasks": "http://localhost:3001",
+      "/users": "http://localhost:3001",
+      "/notes": "http://localhost:3001",
     },
   },
   test: {

@@ -17,8 +17,14 @@ describe("PostgresTaskRepository", () => {
     repo = new PostgresTaskRepository(pool);
   });
 
+  let aliceId: string;
+
   beforeEach(async () => {
-    await pool.query("TRUNCATE tasks, task_events RESTART IDENTITY CASCADE");
+    await pool.query("TRUNCATE tasks, task_events, users RESTART IDENTITY CASCADE");
+    aliceId = crypto.randomUUID();
+    await pool.query("INSERT INTO users (id, name, email) VALUES ($1, 'Alice', 'alice@example.com')", [
+      aliceId,
+    ]);
   });
 
   afterAll(async () => {
@@ -26,16 +32,42 @@ describe("PostgresTaskRepository", () => {
   });
 
   it("creates a task with defaults and an assignee, and records a created event", async () => {
-    const task = await repo.create({ title: "Write docs", assignee: "alice" });
+    const task = await repo.create({ title: "Write docs", assigneeId: aliceId });
 
     expect(task.status).toBe("todo");
     expect(task.priority).toBe("medium");
-    expect(task.assignee).toBe("alice");
+    expect(task.assigneeId).toBe(aliceId);
     expect(await repo.list()).toEqual([task]);
 
     const { rows } = await pool.query("SELECT * FROM task_events WHERE task_id = $1", [task.id]);
     expect(rows).toHaveLength(1);
     expect(rows[0].event_type).toBe("created");
+  });
+
+  it("links a github issue to a task and records a github_issue_created event", async () => {
+    const task = await repo.create({ title: "Write docs" });
+
+    const linked = await repo.linkGithubIssue(task.id, {
+      number: 42,
+      url: "https://github.com/o/r/issues/42",
+    });
+
+    expect(linked?.githubIssueNumber).toBe(42);
+    expect(linked?.githubIssueUrl).toBe("https://github.com/o/r/issues/42");
+
+    const { rows } = await pool.query(
+      "SELECT * FROM task_events WHERE task_id = $1 ORDER BY created_at",
+      [task.id],
+    );
+    expect(rows.map((r) => r.event_type)).toEqual(["created", "github_issue_created"]);
+  });
+
+  it("returns undefined when linking a github issue to a missing task", async () => {
+    const result = await repo.linkGithubIssue("00000000-0000-0000-0000-000000000000", {
+      number: 1,
+      url: "x",
+    });
+    expect(result).toBeUndefined();
   });
 
   it("creates a task with an explicit priority", async () => {
@@ -68,6 +100,20 @@ describe("PostgresTaskRepository", () => {
 
   it("returns undefined when updating a missing task", async () => {
     expect(await repo.update("00000000-0000-0000-0000-000000000000", { status: "done" })).toBeUndefined();
+  });
+
+  it("updates a task's title, description, and assignee", async () => {
+    const task = await repo.create({ title: "Write docs" });
+
+    const updated = await repo.update(task.id, {
+      title: "Write better docs",
+      description: "Add examples",
+      assigneeId: aliceId,
+    });
+
+    expect(updated?.title).toBe("Write better docs");
+    expect(updated?.description).toBe("Add examples");
+    expect(updated?.assigneeId).toBe(aliceId);
   });
 
   it("updates a task's priority and records an updated event", async () => {

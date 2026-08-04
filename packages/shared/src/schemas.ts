@@ -8,7 +8,7 @@ export const taskPrioritySchema = z.enum(TASK_PRIORITIES);
 export const createTaskSchema = z.object({
   title: z.string().min(1),
   description: z.string().min(1).optional(),
-  assignee: z.string().min(1).optional(),
+  assigneeId: z.string().uuid().optional(),
   status: taskStatusSchema.optional(),
   priority: taskPrioritySchema.optional(),
 });
@@ -17,7 +17,7 @@ export const updateTaskSchema = z
   .object({
     title: z.string().min(1).optional(),
     description: z.string().min(1).optional(),
-    assignee: z.string().min(1).optional(),
+    assigneeId: z.string().uuid().optional(),
     status: taskStatusSchema.optional(),
     priority: taskPrioritySchema.optional(),
   })
@@ -25,5 +25,23 @@ export const updateTaskSchema = z
     message: "At least one field must be provided",
   });
 
+export const userSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1),
+  email: z.string().email(),
+});
+
+export const createNoteSchema = z.object({
+  taskId: z.string().uuid().optional(),
+  authorId: z.string().uuid(),
+  body: z.string().min(1),
+});
+
+export const updateNoteSchema = z.object({
+  body: z.string().min(1),
+});
+
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+export type CreateNoteInput = z.infer<typeof createNoteSchema>;
+export type UpdateNoteInput = z.infer<typeof updateNoteSchema>;

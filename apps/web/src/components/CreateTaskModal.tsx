@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { TASK_PRIORITIES, TASK_STATUSES } from "@teampulse/shared";
 import type { TaskPriority, TaskStatus } from "@teampulse/shared";
 import { useCreateTask } from "../hooks/useTasks";
+import { useUsers } from "../hooks/useUsers";
 import { STATUS_COLORS } from "../statusColors";
 import { PRIORITY_COLORS } from "../priorityColors";
 import Modal from "./Modal";
@@ -14,10 +15,11 @@ interface CreateTaskModalProps {
 function CreateTaskModal({ onClose }: CreateTaskModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [assignee, setAssignee] = useState("");
+  const [assigneeId, setAssigneeId] = useState("");
   const [status, setStatus] = useState<TaskStatus>("todo");
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const createTask = useCreateTask();
+  const usersQuery = useUsers();
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -28,7 +30,7 @@ function CreateTaskModal({ onClose }: CreateTaskModalProps) {
       {
         title: title.trim(),
         description: description.trim() || undefined,
-        assignee: assignee.trim() || undefined,
+        assigneeId: assigneeId || undefined,
         status,
         priority,
       },
@@ -55,11 +57,18 @@ function CreateTaskModal({ onClose }: CreateTaskModalProps) {
           onChange={(event) => setDescription(event.target.value)}
         />
         <label htmlFor="task-assignee">Assignee</label>
-        <input
+        <select
           id="task-assignee"
-          value={assignee}
-          onChange={(event) => setAssignee(event.target.value)}
-        />
+          value={assigneeId}
+          onChange={(event) => setAssigneeId(event.target.value)}
+        >
+          <option value="">Unassigned</option>
+          {usersQuery.data?.map((user) => (
+            <option key={user.id} value={user.id}>
+              {user.name}
+            </option>
+          ))}
+        </select>
         <label htmlFor="task-status">Status</label>
         <select
           id="task-status"

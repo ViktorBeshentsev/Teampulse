@@ -143,6 +143,7 @@ describe("task routes", () => {
       },
       update: async () => undefined,
       remove: async () => false,
+      linkGithubIssue: async () => undefined,
     };
     const customApp = Fastify();
     await taskRoutes(customApp, failingRepository);

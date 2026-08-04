@@ -19,10 +19,16 @@ server.registerTool(
   {
     title: "Get team workload",
     description:
-      "Current task counts per assignee, broken down by status. Unassigned tasks are grouped under assignee: null.",
+      "Current task counts per assignee, broken down by status. Unassigned tasks are grouped under assigneeId: null.",
     inputSchema: {},
     outputSchema: {
-      workload: z.array(z.object({ assignee: z.string().nullable(), counts: z.object(countsShape) })),
+      workload: z.array(
+        z.object({
+          assigneeId: z.string().nullable(),
+          assigneeName: z.string().nullable(),
+          counts: z.object(countsShape),
+        }),
+      ),
     },
   },
   async () => {
@@ -46,7 +52,8 @@ server.registerTool(
           id: z.string(),
           title: z.string(),
           status: z.enum(TASK_STATUSES),
-          assignee: z.string().nullable(),
+          assigneeId: z.string().nullable(),
+          assigneeName: z.string().nullable(),
           lastEventAt: z.string().nullable(),
         }),
       ),

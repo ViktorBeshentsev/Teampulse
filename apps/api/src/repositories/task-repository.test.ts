@@ -21,9 +21,25 @@ describe("InMemoryTaskRepository", () => {
 
   it("creates a task with an assignee", async () => {
     const repo = new InMemoryTaskRepository();
-    const task = await repo.create({ title: "Write docs", assignee: "alice" });
+    const assigneeId = "11111111-1111-1111-1111-111111111111";
+    const task = await repo.create({ title: "Write docs", assigneeId });
 
-    expect(task.assignee).toBe("alice");
+    expect(task.assigneeId).toBe(assigneeId);
+  });
+
+  it("links a github issue to a task", async () => {
+    const repo = new InMemoryTaskRepository();
+    const task = await repo.create({ title: "Write docs" });
+
+    const linked = await repo.linkGithubIssue(task.id, { number: 42, url: "https://github.com/o/r/issues/42" });
+
+    expect(linked?.githubIssueNumber).toBe(42);
+    expect(linked?.githubIssueUrl).toBe("https://github.com/o/r/issues/42");
+  });
+
+  it("returns undefined when linking a github issue to a missing task", async () => {
+    const repo = new InMemoryTaskRepository();
+    expect(await repo.linkGithubIssue("missing", { number: 1, url: "x" })).toBeUndefined();
   });
 
   it("creates a task with an explicit priority", async () => {

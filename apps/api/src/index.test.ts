@@ -1,0 +1,164 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type pg from "pg";
+
+const poolMock = {} as pg.Pool;
+const createPoolMock = vi.fn(() => poolMock);
+const runMigrationsMock = vi.fn().mockResolvedValue(undefined);
+
+vi.mock("./db/pool.js", () => ({ createPool: createPoolMock }));
+vi.mock("./db/schema.js", () => ({ runMigrations: runMigrationsMock }));
+
+const githubConfig = { token: "tok", repo: "o/r" };
+const loadGithubConfigMock = vi.fn(() => githubConfig);
+
+class FakeRestGithubClient {
+  constructor(public config: unknown) {}
+}
+
+vi.mock("./github/client.js", () => ({
+  loadGithubConfig: loadGithubConfigMock,
+  RestGithubClient: FakeRestGithubClient,
+}));
+
+const taskRepoInstances: { pool: unknown }[] = [];
+class FakeTaskRepository {
+  pool: unknown;
+  constructor(pool: unknown) {
+    this.pool = pool;
+    taskRepoInstances.push(this);
+  }
+}
+vi.mock("./repositories/postgres-task-repository.js", () => ({
+  PostgresTaskRepository: FakeTaskRepository,
+}));
+
+const userRepoInstances: { pool: unknown }[] = [];
+class FakeUserRepository {
+  pool: unknown;
+  constructor(pool: unknown) {
+    this.pool = pool;
+    userRepoInstances.push(this);
+  }
+}
+vi.mock("./repositories/user-repository.js", () => ({
+  PostgresUserRepository: FakeUserRepository,
+}));
+
+const noteRepoInstances: { pool: unknown }[] = [];
+class FakeNoteRepository {
+  pool: unknown;
+  constructor(pool: unknown) {
+    this.pool = pool;
+    noteRepoInstances.push(this);
+  }
+}
+vi.mock("./repositories/postgres-note-repository.js", () => ({
+  PostgresNoteRepository: FakeNoteRepository,
+}));
+
+const taskRoutesMock = vi.fn().mockResolvedValue(undefined);
+const userRoutesMock = vi.fn().mockResolvedValue(undefined);
+const githubRoutesMock = vi.fn().mockResolvedValue(undefined);
+const noteRoutesMock = vi.fn().mockResolvedValue(undefined);
+
+vi.mock("./routes/tasks.js", () => ({ taskRoutes: taskRoutesMock }));
+vi.mock("./routes/users.js", () => ({ userRoutes: userRoutesMock }));
+vi.mock("./routes/github.js", () => ({ githubRoutes: githubRoutesMock }));
+vi.mock("./routes/notes.js", () => ({ noteRoutes: noteRoutesMock }));
+
+const getMock = vi.fn();
+const listenMock = vi.fn();
+const logErrorMock = vi.fn();
+
+class FakeFastifyApp {
+  get = getMock;
+  listen = listenMock;
+  log = { error: logErrorMock };
+}
+
+const fastifyAppInstances: FakeFastifyApp[] = [];
+const fastifyMock = vi.fn(() => {
+  const app = new FakeFastifyApp();
+  fastifyAppInstances.push(app);
+  return app;
+});
+
+vi.mock("fastify", () => ({ default: fastifyMock }));
+
+// Requires a reachable Postgres matching DATABASE_URL like the repository
+// integration tests, even though every DB call here is mocked, because
+// ../db/pool.js's default connection string is only ever read by createPool,
+// which this test replaces before it can be invoked for real.
+describe("index (server wiring)", () => {
+  beforeAll(async () => {
+    await import("./index.js");
+  });
+
+  it("creates a pool and migrates it before building anything else", () => {
+    expect(createPoolMock).toHaveBeenCalledTimes(1);
+    expect(runMigrationsMock).toHaveBeenCalledWith(poolMock);
+  });
+
+  it("constructs each repository with the shared pool", () => {
+    expect(taskRepoInstances).toHaveLength(1);
+    expect(taskRepoInstances[0].pool).toBe(poolMock);
+    expect(userRepoInstances).toHaveLength(1);
+    expect(userRepoInstances[0].pool).toBe(poolMock);
+    expect(noteRepoInstances).toHaveLength(1);
+    expect(noteRepoInstances[0].pool).toBe(poolMock);
+  });
+
+  it("builds a GitHub client from loadGithubConfig", () => {
+    expect(loadGithubConfigMock).toHaveBeenCalledTimes(1);
+    expect(githubRoutesMock).toHaveBeenCalledTimes(1);
+    const github = githubRoutesMock.mock.calls[0][2] as FakeRestGithubClient;
+    expect(github).toBeInstanceOf(FakeRestGithubClient);
+    expect(github.config).toBe(githubConfig);
+  });
+
+  it("registers a health check route that returns ok", async () => {
+    const healthCall = getMock.mock.calls.find((call) => call[0] === "/health");
+    expect(healthCall).toBeDefined();
+    const handler = healthCall![1] as () => Promise<{ status: string }>;
+    expect(await handler()).toEqual({ status: "ok" });
+  });
+
+  it("registers task/user/github/note routes with the app and matching repository", () => {
+    const app = fastifyAppInstances[0];
+    expect(taskRoutesMock).toHaveBeenCalledWith(app, taskRepoInstances[0]);
+    expect(userRoutesMock).toHaveBeenCalledWith(app, userRepoInstances[0]);
+    expect(githubRoutesMock).toHaveBeenCalledWith(app, taskRepoInstances[0], expect.any(FakeRestGithubClient));
+    expect(noteRoutesMock).toHaveBeenCalledWith(app, noteRepoInstances[0]);
+  });
+
+  it("listens on port 3001 on all interfaces", () => {
+    expect(listenMock).toHaveBeenCalledTimes(1);
+    const [options] = listenMock.mock.calls[0];
+    expect(options).toEqual({ port: 3001, host: "0.0.0.0" });
+  });
+
+  it("logs the error and exits on a listen failure", () => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const [, callback] = listenMock.mock.calls[0];
+    const error = new Error("port in use");
+
+    callback(error, "");
+
+    expect(logErrorMock).toHaveBeenCalledWith(error);
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    exitSpy.mockRestore();
+  });
+
+  it("logs the listening address on success", () => {
+    const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const [, callback] = listenMock.mock.calls[0];
+
+    callback(null, "http://0.0.0.0:3001");
+
+    expect(consoleLogSpy).toHaveBeenCalledWith("API listening at http://0.0.0.0:3001");
+    expect(exitSpy).not.toHaveBeenCalled();
+    consoleLogSpy.mockRestore();
+    exitSpy.mockRestore();
+  });
+});

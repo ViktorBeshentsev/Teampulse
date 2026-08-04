@@ -8,7 +8,9 @@
 - `TaskStatus` — derived from `TASK_STATUSES`.
 - `TASK_PRIORITIES` — the canonical priority tuple: `["low", "medium", "high", "urgent"]`. Same role as `TASK_STATUSES`: single source of truth, iterated by `schemas.ts` and the UI (`PriorityFilter`, `TaskList`, `CreateTaskModal`) rather than hardcoded.
 - `TaskPriority` — derived from `TASK_PRIORITIES`.
-- `Task` — the full task shape returned by the API (`id`, `title`, `description?`, `assignee?`, `status`, `priority`, `createdAt`, `updatedAt`). `assignee` is a free-text string — there's no fixed user roster in the codebase; an absent/`undefined` assignee is "unassigned". `priority` is required on `Task` (like `status`) — it always has a value once defaulted, at repository-create time (see `.claude/docs/api.md`), not via a Zod default.
+- `Task` — the full task shape returned by the API (`id`, `title`, `description?`, `assigneeId?`, `status`, `priority`, `githubIssueNumber?`, `githubIssueUrl?`, `createdAt`, `updatedAt`). `assigneeId` references a row in the `users` table (see `.claude/docs/api.md`) — an absent/`undefined` assignee is "unassigned". `priority` is required on `Task` (like `status`) — it always has a value once defaulted, at repository-create time, not via a Zod default. `githubIssueNumber`/`githubIssueUrl` are output-only — set by the API when a task is linked to a GitHub issue (`.claude/docs/api.md`'s Integrations routes), never accepted as input.
+- `User` — `{ id, name, email }`, the seeded user roster tasks can be assigned to.
+- `Note` — `{ id, taskId?, authorId, body, createdAt, updatedAt }`. `taskId` is optional — a note can be attached to a task or stand alone. `body` is Markdown text, rendered (not parsed) by `apps/web`.
 
 ## `src/schemas.ts`
 
@@ -16,9 +18,13 @@ Zod schemas used by `apps/api`'s route handlers to validate request input:
 
 - `taskStatusSchema` — `z.enum(TASK_STATUSES)`.
 - `taskPrioritySchema` — `z.enum(TASK_PRIORITIES)`.
-- `createTaskSchema` — `{ title: non-empty string, description?: non-empty string, assignee?: non-empty string, status?, priority? }`. Neither `status` nor `priority` carries a Zod `.default()` — "todo"/"medium" defaults are applied at the repository layer, not the schema layer.
+- `createTaskSchema` — `{ title: non-empty string, description?: non-empty string, assigneeId?: uuid, status?, priority? }`. Neither `status` nor `priority` carries a Zod `.default()` — "todo"/"medium" defaults are applied at the repository layer, not the schema layer.
 - `updateTaskSchema` — all fields optional, but `.refine`d to reject an empty object (at least one field must be present).
 - `CreateTaskInput` / `UpdateTaskInput` — inferred from the two schemas above; these are the types `apps/web`'s `src/api/tasks.ts` and `apps/api`'s repository use for input, so schema and type stay in sync automatically.
+- `userSchema` — `{ id: uuid, name: non-empty string, email: valid email }`, validated by `apps/api`'s `GET /users` route.
+- `createNoteSchema` — `{ taskId?: uuid, authorId: uuid, body: non-empty string }`. `taskId` is optional (standalone notes).
+- `updateNoteSchema` — `{ body: non-empty string }` — only the body can be edited after creation; `taskId`/`authorId` don't move.
+- `CreateNoteInput` / `UpdateNoteInput` — inferred from the two schemas above, used the same way `CreateTaskInput`/`UpdateTaskInput` are.
 
 ## `src/index.ts`
 
@@ -26,4 +32,4 @@ Barrel: `export * from "./types.js"` and `export * from "./schemas.js"`. Add new
 
 ## Tests
 
-`src/schemas.test.ts` covers the validation rules above directly (valid/invalid `createTaskSchema` and `updateTaskSchema` input, valid/invalid `taskStatusSchema` values). Run with `pnpm --filter @teampulse/shared test`.
+`src/schemas.test.ts` covers the validation rules above directly (valid/invalid `createTaskSchema` and `updateTaskSchema` input, valid/invalid `taskStatusSchema` values, `assigneeId` uuid validation) plus `createNoteSchema`/`updateNoteSchema` (standalone vs. task-attached notes, missing/non-uuid `authorId`/`taskId`, empty `body`). Run with `pnpm --filter @teampulse/shared test`.
