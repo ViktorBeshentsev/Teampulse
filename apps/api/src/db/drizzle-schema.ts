@@ -39,3 +39,11 @@ export const notesTable = pgTable("notes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
 });
+
+export const noteEventsTable = pgTable("note_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  noteId: uuid("note_id"),
+  eventType: text("event_type").notNull(),
+  payload: jsonb("payload").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});

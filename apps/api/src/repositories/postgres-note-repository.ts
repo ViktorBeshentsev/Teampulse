@@ -2,7 +2,7 @@ import type pg from "pg";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { CreateNoteInput, Note, UpdateNoteInput } from "@teampulse/shared";
-import { notesTable } from "../db/drizzle-schema.js";
+import { noteEventsTable, notesTable } from "../db/drizzle-schema.js";
 import type { NoteRepository } from "./note-repository.js";
 
 type NoteRow = typeof notesTable.$inferSelect;
@@ -40,32 +40,68 @@ export class PostgresNoteRepository implements NoteRepository {
   }
 
   async create(input: CreateNoteInput): Promise<Note> {
-    const now = new Date();
-    const [row] = await this.db
-      .insert(notesTable)
-      .values({
-        id: crypto.randomUUID(),
-        taskId: input.taskId ?? null,
-        authorId: input.authorId,
-        body: input.body,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning();
-    return mapRow(row);
+    return this.db.transaction(async (tx) => {
+      const now = new Date();
+      const [row] = await tx
+        .insert(notesTable)
+        .values({
+          id: crypto.randomUUID(),
+          taskId: input.taskId ?? null,
+          authorId: input.authorId,
+          body: input.body,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      const note = mapRow(row);
+      await tx.insert(noteEventsTable).values({
+        noteId: note.id,
+        eventType: "created",
+        payload: note,
+        createdAt: new Date(),
+      });
+      return note;
+    });
   }
 
   async update(id: string, input: UpdateNoteInput): Promise<Note | undefined> {
-    const [row] = await this.db
-      .update(notesTable)
-      .set({ body: input.body, updatedAt: new Date() })
-      .where(eq(notesTable.id, id))
-      .returning();
-    return row ? mapRow(row) : undefined;
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(notesTable)
+        .set({ body: input.body, updatedAt: new Date() })
+        .where(eq(notesTable.id, id))
+        .returning();
+      if (!row) {
+        return undefined;
+      }
+      const note = mapRow(row);
+      await tx.insert(noteEventsTable).values({
+        noteId: note.id,
+        eventType: "updated",
+        payload: note,
+        createdAt: new Date(),
+      });
+      return note;
+    });
   }
 
   async remove(id: string): Promise<boolean> {
-    const [row] = await this.db.delete(notesTable).where(eq(notesTable.id, id)).returning();
-    return Boolean(row);
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(notesTable).where(eq(notesTable.id, id));
+      if (!row) {
+        return false;
+      }
+      // The event must be inserted before the DELETE — the FK requires the
+      // parent row to still exist at insert time. ON DELETE SET NULL then
+      // detaches it from the row being removed within this same transaction.
+      await tx.insert(noteEventsTable).values({
+        noteId: row.id,
+        eventType: "deleted",
+        payload: mapRow(row),
+        createdAt: new Date(),
+      });
+      await tx.delete(notesTable).where(eq(notesTable.id, id));
+      return true;
+    });
   }
 }

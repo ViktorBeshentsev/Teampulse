@@ -45,6 +45,17 @@ export const SCHEMA_SQL = `
   );
 
   CREATE INDEX IF NOT EXISTS notes_task_id_idx ON notes (task_id);
+
+  CREATE TABLE IF NOT EXISTS note_events (
+    id BIGSERIAL PRIMARY KEY,
+    note_id UUID REFERENCES notes(id) ON DELETE SET NULL,
+    event_type TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE INDEX IF NOT EXISTS note_events_note_id_idx ON note_events (note_id);
+  CREATE INDEX IF NOT EXISTS note_events_created_at_idx ON note_events (created_at);
 `;
 
 export async function runMigrations(pool: pg.Pool): Promise<void> {
