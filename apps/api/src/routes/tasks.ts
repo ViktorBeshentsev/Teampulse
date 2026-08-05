@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { ZodError } from "zod";
 import { createTaskSchema, taskPrioritySchema, taskStatusSchema, updateTaskSchema } from "@teampulse/shared";
+import { requireAuth } from "../auth/require-auth.js";
 import type { TaskRepository } from "../repositories/task-repository.js";
 
 export async function taskRoutes(app: FastifyInstance, repository: TaskRepository) {
@@ -24,7 +25,7 @@ export async function taskRoutes(app: FastifyInstance, repository: TaskRepositor
     return task;
   });
 
-  app.post("/tasks", async (request, reply) => {
+  app.post("/tasks", { preHandler: requireAuth }, async (request, reply) => {
     try {
       const input = createTaskSchema.parse(request.body);
       const task = await repository.create(input);
@@ -34,7 +35,7 @@ export async function taskRoutes(app: FastifyInstance, repository: TaskRepositor
     }
   });
 
-  app.patch("/tasks/:id", async (request, reply) => {
+  app.patch("/tasks/:id", { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     try {
       const input = updateTaskSchema.parse(request.body);
@@ -48,7 +49,7 @@ export async function taskRoutes(app: FastifyInstance, repository: TaskRepositor
     }
   });
 
-  app.delete("/tasks/:id", async (request, reply) => {
+  app.delete("/tasks/:id", { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const removed = await repository.remove(id);
     if (!removed) {

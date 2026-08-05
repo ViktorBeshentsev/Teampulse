@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateTaskInput, TaskPriority, TaskStatus, UpdateTaskInput } from "@teampulse/shared";
+import type { CreateTaskInput, Task, TaskPriority, TaskStatus, UpdateTaskInput } from "@teampulse/shared";
 import { createTask, deleteTask, listTasks, updateTask } from "../api/tasks";
 
 const tasksKey = (status?: TaskStatus, priority?: TaskPriority) =>
@@ -26,7 +26,18 @@ export function useUpdateTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateTaskInput }) => updateTask(id, input),
-    onSuccess: () => {
+    onMutate: async ({ id, input }) => {
+      await queryClient.cancelQueries({ queryKey: ["tasks"] });
+      const previous = queryClient.getQueriesData<Task[]>({ queryKey: ["tasks"] });
+      queryClient.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
+        old?.map((t) => (t.id === id ? { ...t, ...input } : t)),
+      );
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
     },
   });

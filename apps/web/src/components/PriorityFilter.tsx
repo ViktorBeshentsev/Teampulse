@@ -1,8 +1,6 @@
 import { TASK_PRIORITIES } from "@teampulse/shared";
 import type { TaskPriority } from "@teampulse/shared";
-import { PRIORITY_COLORS } from "../priorityColors";
-
-const ALL_PRIORITY_COLOR = "#374151";
+import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
 
 interface PriorityFilterProps {
   value: TaskPriority | "all";
@@ -10,27 +8,29 @@ interface PriorityFilterProps {
 }
 
 function PriorityFilter({ value, onChange }: PriorityFilterProps) {
-  const color = value === "all" ? ALL_PRIORITY_COLOR : PRIORITY_COLORS[value];
+  const badgeClasses =
+    value === "all" ? "bg-slate-100 text-slate-600 border border-slate-300" : PRIORITY_BADGE_CLASSES[value];
 
   return (
-    <select
-      aria-label="Priority filter"
-      className="priority-select"
-      value={value}
-      style={{ backgroundColor: color, color: "#fff" }}
-      onChange={(event) => onChange(event.target.value as TaskPriority | "all")}
-    >
-      <option value="all" style={{ backgroundColor: ALL_PRIORITY_COLOR, color: "#fff" }}>
-        All priorities
-      </option>
-      {TASK_PRIORITIES.map((priority) => (
-        <option key={priority} value={priority} style={{ backgroundColor: PRIORITY_COLORS[priority], color: "#fff" }}>
-          {priority}
-        </option>
-      ))}
-    </select>
+    <div className="flex items-center gap-2">
+      <select
+        aria-label="Priority filter"
+        className="rounded border border-slate-300 px-2 py-1 text-sm capitalize focus:border-primary focus:outline-none"
+        value={value}
+        onChange={(event) => onChange(event.target.value as TaskPriority | "all")}
+      >
+        <option value="all">All priorities</option>
+        {TASK_PRIORITIES.map((priority) => (
+          <option key={priority} value={priority}>
+            {priority}
+          </option>
+        ))}
+      </select>
+      <span className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${badgeClasses}`}>
+        {value === "all" ? "All" : value}
+      </span>
+    </div>
   );
 }
 
 export default PriorityFilter;
-

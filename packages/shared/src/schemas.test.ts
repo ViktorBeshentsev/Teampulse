@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   createNoteSchema,
   createTaskSchema,
+  loginSchema,
+  registerSchema,
   taskPrioritySchema,
   taskStatusSchema,
   updateNoteSchema,
@@ -91,8 +93,15 @@ describe("createNoteSchema", () => {
     expect(result).toEqual({ taskId, authorId, body: "hello" });
   });
 
-  it("rejects a missing authorId", () => {
-    expect(() => createNoteSchema.parse({ body: "hello" })).toThrow();
+  it("accepts a missing authorId (derived server-side once authenticated)", () => {
+    const result = createNoteSchema.parse({ body: "hello" });
+    expect(result).toEqual({ body: "hello" });
+  });
+
+  it("accepts a task-attached note with no authorId", () => {
+    const taskId = "22222222-2222-2222-2222-222222222222";
+    const result = createNoteSchema.parse({ taskId, body: "hello" });
+    expect(result).toEqual({ taskId, body: "hello" });
   });
 
   it("rejects a non-uuid authorId", () => {
@@ -140,5 +149,49 @@ describe("updateNoteSchema", () => {
 
   it("rejects a missing body", () => {
     expect(() => updateNoteSchema.parse({})).toThrow();
+  });
+});
+
+describe("registerSchema", () => {
+  it("accepts a valid registration", () => {
+    const result = registerSchema.parse({
+      name: "Alice",
+      email: "alice@example.com",
+      password: "password123",
+    });
+    expect(result).toEqual({ name: "Alice", email: "alice@example.com", password: "password123" });
+  });
+
+  it("rejects a password shorter than 8 characters", () => {
+    expect(() =>
+      registerSchema.parse({ name: "Alice", email: "alice@example.com", password: "short1" }),
+    ).toThrow();
+  });
+
+  it("rejects an empty name", () => {
+    expect(() =>
+      registerSchema.parse({ name: "", email: "alice@example.com", password: "password123" }),
+    ).toThrow();
+  });
+
+  it("rejects an invalid email", () => {
+    expect(() =>
+      registerSchema.parse({ name: "Alice", email: "not-an-email", password: "password123" }),
+    ).toThrow();
+  });
+});
+
+describe("loginSchema", () => {
+  it("accepts a valid login", () => {
+    const result = loginSchema.parse({ email: "alice@example.com", password: "anything" });
+    expect(result).toEqual({ email: "alice@example.com", password: "anything" });
+  });
+
+  it("rejects an empty password", () => {
+    expect(() => loginSchema.parse({ email: "alice@example.com", password: "" })).toThrow();
+  });
+
+  it("rejects an invalid email", () => {
+    expect(() => loginSchema.parse({ email: "not-an-email", password: "anything" })).toThrow();
   });
 });

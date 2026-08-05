@@ -1,9 +1,15 @@
 import type { CreateNoteInput, Note, UpdateNoteInput } from "@teampulse/shared";
 
+// The wire-level CreateNoteInput allows an optional authorId (a client may
+// omit it since routes/notes.ts derives it from the authenticated user), but
+// every repository implementation always persists a concrete author — so
+// repositories require it explicitly rather than accepting `undefined`.
+export type CreateNoteRepositoryInput = CreateNoteInput & { authorId: string };
+
 export interface NoteRepository {
   list(taskId?: string): Promise<Note[]>;
   get(id: string): Promise<Note | undefined>;
-  create(input: CreateNoteInput): Promise<Note>;
+  create(input: CreateNoteRepositoryInput): Promise<Note>;
   update(id: string, input: UpdateNoteInput): Promise<Note | undefined>;
   remove(id: string): Promise<boolean>;
 }
@@ -20,7 +26,7 @@ export class InMemoryNoteRepository implements NoteRepository {
     return this.notes.get(id);
   }
 
-  async create(input: CreateNoteInput): Promise<Note> {
+  async create(input: CreateNoteRepositoryInput): Promise<Note> {
     const now = new Date().toISOString();
     const note: Note = {
       id: crypto.randomUUID(),

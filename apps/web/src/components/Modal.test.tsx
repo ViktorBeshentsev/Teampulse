@@ -23,11 +23,11 @@ describe("Modal", () => {
       </Modal>,
     );
 
-    const panel = container.querySelector(".modal-panel") as HTMLElement;
+    const panel = container.querySelectorAll("div")[1] as HTMLElement;
     await user.click(panel);
     expect(onClose).not.toHaveBeenCalled();
 
-    const backdrop = container.querySelector(".modal-backdrop") as HTMLElement;
+    const backdrop = container.firstElementChild as HTMLElement;
     await user.click(backdrop);
     expect(onClose).toHaveBeenCalledTimes(1);
   });

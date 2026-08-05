@@ -6,7 +6,12 @@ import { userRoutes } from "./users.js";
 describe("user routes", () => {
   it("lists users from the repository", async () => {
     const users = [{ id: "1", name: "Alice", email: "alice@example.com" }];
-    const repository: UserRepository = { list: async () => users };
+    const repository: UserRepository = {
+      list: async () => users,
+      get: async () => undefined,
+      findByEmail: async () => undefined,
+      create: async (input) => ({ id: "new", name: input.name, email: input.email }),
+    };
     const app = Fastify();
     await userRoutes(app, repository);
 

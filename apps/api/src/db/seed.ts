@@ -1,6 +1,9 @@
 import { TASK_PRIORITIES, TASK_STATUSES } from "@teampulse/shared";
+import { hashPassword } from "../auth/password.js";
 import { createPool } from "./pool.js";
 import { runMigrations } from "./schema.js";
+
+const DEMO_PASSWORD = "password123";
 
 const USERS = [
   { name: "Alice Johnson", email: "alice@teampulse.dev" },
@@ -48,11 +51,18 @@ async function seed() {
   await runMigrations(pool);
   await pool.query("TRUNCATE tasks, task_events, users RESTART IDENTITY CASCADE");
 
+  const passwordHash = await hashPassword(DEMO_PASSWORD);
+
   const userIds: string[] = [];
   for (const user of USERS) {
     const id = crypto.randomUUID();
     userIds.push(id);
-    await pool.query("INSERT INTO users (id, name, email) VALUES ($1, $2, $3)", [id, user.name, user.email]);
+    await pool.query("INSERT INTO users (id, name, email, password_hash) VALUES ($1, $2, $3, $4)", [
+      id,
+      user.name,
+      user.email,
+      passwordHash,
+    ]);
   }
 
   const dayMs = 24 * 60 * 60 * 1000;
@@ -86,7 +96,9 @@ async function seed() {
     }
   }
 
-  console.log(`Seeded ${USERS.length} users and ${TASK_TITLES.length} tasks.`);
+  console.log(
+    `Seeded ${USERS.length} users and ${TASK_TITLES.length} tasks. Demo accounts can log in with password "${DEMO_PASSWORD}".`,
+  );
   await pool.end();
 }
 

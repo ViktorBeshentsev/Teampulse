@@ -9,6 +9,8 @@ export const SCHEMA_SQL = `
     email TEXT NOT NULL UNIQUE
   );
 
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+
   CREATE TABLE IF NOT EXISTS tasks (
     id UUID PRIMARY KEY,
     title TEXT NOT NULL,

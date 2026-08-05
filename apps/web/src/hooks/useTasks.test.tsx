@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import type { Task } from "@teampulse/shared";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api/tasks";
@@ -9,10 +10,16 @@ vi.mock("../api/tasks");
 
 function createWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-  };
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  return { Wrapper, queryClient };
 }
+
+const sampleTasks: Task[] = [
+  { id: "1", title: "Task one", status: "todo", priority: "medium", createdAt: "", updatedAt: "" },
+  { id: "2", title: "Task two", status: "in_progress", priority: "high", createdAt: "", updatedAt: "" },
+];
 
 describe("useTasks", () => {
   beforeEach(() => {
@@ -25,7 +32,7 @@ describe("useTasks", () => {
   it("fetches tasks with no filters", async () => {
     vi.mocked(api.listTasks).mockResolvedValue([]);
 
-    const { result } = renderHook(() => useTasks(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useTasks(), { wrapper: createWrapper().Wrapper });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(api.listTasks).toHaveBeenCalledWith(undefined, undefined);
@@ -34,7 +41,7 @@ describe("useTasks", () => {
   it("passes the status filter through to listTasks", async () => {
     vi.mocked(api.listTasks).mockResolvedValue([]);
 
-    renderHook(() => useTasks("done"), { wrapper: createWrapper() });
+    renderHook(() => useTasks("done"), { wrapper: createWrapper().Wrapper });
 
     await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("done", undefined));
   });
@@ -42,7 +49,7 @@ describe("useTasks", () => {
   it("passes the priority filter through to listTasks", async () => {
     vi.mocked(api.listTasks).mockResolvedValue([]);
 
-    renderHook(() => useTasks(undefined, "high"), { wrapper: createWrapper() });
+    renderHook(() => useTasks(undefined, "high"), { wrapper: createWrapper().Wrapper });
 
     await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith(undefined, "high"));
   });
@@ -57,7 +64,7 @@ describe("useTasks", () => {
       updatedAt: "",
     });
 
-    const { result } = renderHook(() => useCreateTask(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useCreateTask(), { wrapper: createWrapper().Wrapper });
 
     await act(async () => {
       await result.current.mutateAsync({ title: "New" });
@@ -76,7 +83,7 @@ describe("useTasks", () => {
       updatedAt: "",
     });
 
-    const { result } = renderHook(() => useUpdateTask(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useUpdateTask(), { wrapper: createWrapper().Wrapper });
 
     await act(async () => {
       await result.current.mutateAsync({ id: "1", input: { status: "done" } });
@@ -88,12 +95,66 @@ describe("useTasks", () => {
   it("invalidates tasks on a successful delete", async () => {
     vi.mocked(api.deleteTask).mockResolvedValue(undefined);
 
-    const { result } = renderHook(() => useDeleteTask(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useDeleteTask(), { wrapper: createWrapper().Wrapper });
 
     await act(async () => {
       await result.current.mutateAsync("1");
     });
 
     expect(api.deleteTask).toHaveBeenCalledWith("1");
+  });
+
+  it("optimistically patches the cache before the update request resolves", async () => {
+    let resolveUpdate!: (task: Task) => void;
+    vi.mocked(api.updateTask).mockReturnValue(
+      new Promise((resolve) => {
+        resolveUpdate = resolve;
+      }),
+    );
+
+    const { Wrapper, queryClient } = createWrapper();
+    queryClient.setQueryData(["tasks", "all", "all"], sampleTasks);
+
+    const { result } = renderHook(() => useUpdateTask(), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.mutate({ id: "1", input: { status: "done" } });
+    });
+
+    await waitFor(() => {
+      const cached = queryClient.getQueryData<Task[]>(["tasks", "all", "all"]);
+      expect(cached?.find((t) => t.id === "1")?.status).toBe("done");
+    });
+
+    resolveUpdate({ ...sampleTasks[0], status: "done" });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  });
+
+  it("rolls back the cache when the update request fails", async () => {
+    let rejectUpdate!: (error: Error) => void;
+    vi.mocked(api.updateTask).mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectUpdate = reject;
+      }),
+    );
+
+    const { Wrapper, queryClient } = createWrapper();
+    queryClient.setQueryData(["tasks", "all", "all"], sampleTasks);
+
+    const { result } = renderHook(() => useUpdateTask(), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.mutate({ id: "1", input: { status: "done" } });
+    });
+
+    await waitFor(() => {
+      const cached = queryClient.getQueryData<Task[]>(["tasks", "all", "all"]);
+      expect(cached?.find((t) => t.id === "1")?.status).toBe("done");
+    });
+
+    rejectUpdate(new Error("network error"));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(queryClient.getQueryData<Task[]>(["tasks", "all", "all"])).toEqual(sampleTasks);
   });
 });

@@ -4,6 +4,7 @@ import type { Note } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from "../hooks/useNotes";
 import { useUsers } from "../hooks/useUsers";
+import { useCurrentUser } from "../hooks/useAuth";
 import NotesSection from "./NotesSection";
 
 vi.mock("../hooks/useNotes", () => ({
@@ -15,6 +16,10 @@ vi.mock("../hooks/useNotes", () => ({
 
 vi.mock("../hooks/useUsers", () => ({
   useUsers: vi.fn(),
+}));
+
+vi.mock("../hooks/useAuth", () => ({
+  useCurrentUser: vi.fn(),
 }));
 
 const baseNote: Note = {
@@ -54,10 +59,13 @@ describe("NotesSection", () => {
     vi.mocked(useUsers).mockReturnValue({
       data: [{ id: "u1", name: "Alice", email: "alice@example.com" }],
     } as ReturnType<typeof useUsers>);
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u2", name: "Bob", email: "bob@example.com" },
+    } as ReturnType<typeof useCurrentUser>);
   });
 
   it("renders a note's body as Markdown with the author's name", () => {
-    render(<NotesSection taskId="task-1" onClose={() => {}} />);
+    render(<NotesSection taskId="task-1" />);
 
     expect(screen.getByText("Alice", { selector: "span" })).toBeInTheDocument();
     const bold = screen.getByText("bold");
@@ -67,30 +75,35 @@ describe("NotesSection", () => {
   it("shows an empty state when there are no notes", () => {
     vi.mocked(useNotes).mockReturnValue({ data: [], isLoading: false } as ReturnType<typeof useNotes>);
 
-    render(<NotesSection taskId="task-1" onClose={() => {}} />);
+    render(<NotesSection taskId="task-1" />);
 
     expect(screen.getByText("No notes yet.")).toBeInTheDocument();
   });
 
-  it("submits a new note with the selected author and trimmed body", async () => {
-    const user = userEvent.setup();
-    render(<NotesSection taskId="task-1" onClose={() => {}} />);
+  it("shows the current logged-in user as the commenter, with no author picker", () => {
+    render(<NotesSection taskId="task-1" />);
 
-    await user.selectOptions(screen.getByLabelText("Author"), "u1");
+    expect(screen.getByText("Commenting as Bob")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Author")).not.toBeInTheDocument();
+  });
+
+  it("submits a new note with the trimmed body and no authorId", async () => {
+    const user = userEvent.setup();
+    render(<NotesSection taskId="task-1" />);
+
     await user.type(screen.getByLabelText("Note (Markdown)"), "  a new note  ");
     await user.click(screen.getByRole("button", { name: "Add note" }));
 
     expect(createMutate).toHaveBeenCalledWith(
-      { taskId: "task-1", authorId: "u1", body: "a new note" },
+      { taskId: "task-1", body: "a new note" },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
   });
 
-  it("does not submit without an author selected", async () => {
+  it("does not submit an empty note", async () => {
     const user = userEvent.setup();
-    render(<NotesSection taskId="task-1" onClose={() => {}} />);
+    render(<NotesSection taskId="task-1" />);
 
-    await user.type(screen.getByLabelText("Note (Markdown)"), "a new note");
     await user.click(screen.getByRole("button", { name: "Add note" }));
 
     expect(createMutate).not.toHaveBeenCalled();
@@ -98,7 +111,7 @@ describe("NotesSection", () => {
 
   it("deletes a note on button click", async () => {
     const user = userEvent.setup();
-    render(<NotesSection taskId="task-1" onClose={() => {}} />);
+    render(<NotesSection taskId="task-1" />);
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
 
@@ -107,7 +120,7 @@ describe("NotesSection", () => {
 
   it("edits a note's body and saves it", async () => {
     const user = userEvent.setup();
-    render(<NotesSection taskId="task-1" onClose={() => {}} />);
+    render(<NotesSection taskId="task-1" />);
 
     await user.click(screen.getByRole("button", { name: "Edit" }));
     const textarea = screen.getByDisplayValue("**bold** note");

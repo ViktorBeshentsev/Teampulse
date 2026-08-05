@@ -8,6 +8,10 @@ const runMigrationsMock = vi.fn().mockResolvedValue(undefined);
 vi.mock("./db/pool.js", () => ({ createPool: createPoolMock }));
 vi.mock("./db/schema.js", () => ({ runMigrations: runMigrationsMock }));
 
+const authConfig = { jwtSecret: "secret", jwtExpiresIn: "7d" };
+const loadAuthConfigMock = vi.fn(() => authConfig);
+vi.mock("./auth/config.js", () => ({ loadAuthConfig: loadAuthConfigMock }));
+
 const githubConfig = { token: "tok", repo: "o/r" };
 const loadGithubConfigMock = vi.fn(() => githubConfig);
 
@@ -40,7 +44,7 @@ class FakeUserRepository {
     userRepoInstances.push(this);
   }
 }
-vi.mock("./repositories/user-repository.js", () => ({
+vi.mock("./repositories/postgres-user-repository.js", () => ({
   PostgresUserRepository: FakeUserRepository,
 }));
 
@@ -60,19 +64,29 @@ const taskRoutesMock = vi.fn().mockResolvedValue(undefined);
 const userRoutesMock = vi.fn().mockResolvedValue(undefined);
 const githubRoutesMock = vi.fn().mockResolvedValue(undefined);
 const noteRoutesMock = vi.fn().mockResolvedValue(undefined);
+const authRoutesMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("./routes/tasks.js", () => ({ taskRoutes: taskRoutesMock }));
 vi.mock("./routes/users.js", () => ({ userRoutes: userRoutesMock }));
 vi.mock("./routes/github.js", () => ({ githubRoutes: githubRoutesMock }));
 vi.mock("./routes/notes.js", () => ({ noteRoutes: noteRoutesMock }));
+vi.mock("./routes/auth.js", () => ({ authRoutes: authRoutesMock }));
+
+const fakeCookiePlugin = { name: "fake-cookie-plugin" };
+vi.mock("@fastify/cookie", () => ({ default: fakeCookiePlugin }));
+
+const fakeJwtPlugin = { name: "fake-jwt-plugin" };
+vi.mock("@fastify/jwt", () => ({ default: fakeJwtPlugin }));
 
 const getMock = vi.fn();
 const listenMock = vi.fn();
 const logErrorMock = vi.fn();
+const registerMock = vi.fn().mockResolvedValue(undefined);
 
 class FakeFastifyApp {
   get = getMock;
   listen = listenMock;
+  register = registerMock;
   log = { error: logErrorMock };
 }
 
@@ -92,6 +106,10 @@ vi.mock("fastify", () => ({ default: fastifyMock }));
 describe("index (server wiring)", () => {
   beforeAll(async () => {
     await import("./index.js");
+  });
+
+  it("loads the auth config before building anything else", () => {
+    expect(loadAuthConfigMock).toHaveBeenCalledTimes(1);
   });
 
   it("creates a pool and migrates it before building anything else", () => {
@@ -116,6 +134,15 @@ describe("index (server wiring)", () => {
     expect(github.config).toBe(githubConfig);
   });
 
+  it("registers the cookie and jwt plugins with the loaded auth config", () => {
+    expect(registerMock).toHaveBeenCalledWith(fakeCookiePlugin);
+    expect(registerMock).toHaveBeenCalledWith(fakeJwtPlugin, {
+      secret: authConfig.jwtSecret,
+      sign: { expiresIn: authConfig.jwtExpiresIn },
+      cookie: { cookieName: "token", signed: false },
+    });
+  });
+
   it("registers a health check route that returns ok", async () => {
     const healthCall = getMock.mock.calls.find((call) => call[0] === "/health");
     expect(healthCall).toBeDefined();
@@ -123,12 +150,13 @@ describe("index (server wiring)", () => {
     expect(await handler()).toEqual({ status: "ok" });
   });
 
-  it("registers task/user/github/note routes with the app and matching repository", () => {
+  it("registers task/user/github/note/auth routes with the app and matching repository", () => {
     const app = fastifyAppInstances[0];
     expect(taskRoutesMock).toHaveBeenCalledWith(app, taskRepoInstances[0]);
     expect(userRoutesMock).toHaveBeenCalledWith(app, userRepoInstances[0]);
     expect(githubRoutesMock).toHaveBeenCalledWith(app, taskRepoInstances[0], expect.any(FakeRestGithubClient));
     expect(noteRoutesMock).toHaveBeenCalledWith(app, noteRepoInstances[0]);
+    expect(authRoutesMock).toHaveBeenCalledWith(app, userRepoInstances[0]);
   });
 
   it("listens on port 3001 on all interfaces", () => {

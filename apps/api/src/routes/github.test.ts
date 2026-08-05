@@ -1,3 +1,5 @@
+import cookie from "@fastify/cookie";
+import jwt from "@fastify/jwt";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import type { Task } from "@teampulse/shared";
@@ -7,8 +9,14 @@ import { githubRoutes } from "./github.js";
 
 async function buildApp(github: GithubClient, repository = new InMemoryTaskRepository()) {
   const app = Fastify();
+  await app.register(cookie);
+  await app.register(jwt, { secret: "test-secret", cookie: { cookieName: "token", signed: false } });
   await githubRoutes(app, repository, github);
   return { app, repository };
+}
+
+function authCookies(app: Awaited<ReturnType<typeof buildApp>>["app"]) {
+  return { token: app.jwt.sign({ sub: "test-user" }) };
 }
 
 const fakeGithub: GithubClient = {
@@ -21,7 +29,11 @@ describe("github routes", () => {
     const { app, repository } = await buildApp(fakeGithub);
     const task = await repository.create({ title: "Write docs" });
 
-    const res = await app.inject({ method: "POST", url: `/tasks/${task.id}/github-issue` });
+    const res = await app.inject({
+      method: "POST",
+      url: `/tasks/${task.id}/github-issue`,
+      cookies: authCookies(app),
+    });
 
     expect(res.statusCode).toBe(201);
     const body = res.json() as Task;
@@ -29,10 +41,23 @@ describe("github routes", () => {
     expect(body.githubIssueUrl).toBe("https://github.com/o/r/issues/42");
   });
 
+  it("returns 401 when creating a github issue without authentication", async () => {
+    const { app, repository } = await buildApp(fakeGithub);
+    const task = await repository.create({ title: "Write docs" });
+
+    const res = await app.inject({ method: "POST", url: `/tasks/${task.id}/github-issue` });
+
+    expect(res.statusCode).toBe(401);
+  });
+
   it("returns 404 when creating an issue for a missing task", async () => {
     const { app } = await buildApp(fakeGithub);
 
-    const res = await app.inject({ method: "POST", url: "/tasks/missing/github-issue" });
+    const res = await app.inject({
+      method: "POST",
+      url: "/tasks/missing/github-issue",
+      cookies: authCookies(app),
+    });
 
     expect(res.statusCode).toBe(404);
   });
@@ -42,7 +67,11 @@ describe("github routes", () => {
     const task = await repository.create({ title: "Write docs" });
     await repository.linkGithubIssue(task.id, { number: 1, url: "https://github.com/o/r/issues/1" });
 
-    const res = await app.inject({ method: "POST", url: `/tasks/${task.id}/github-issue` });
+    const res = await app.inject({
+      method: "POST",
+      url: `/tasks/${task.id}/github-issue`,
+      cookies: authCookies(app),
+    });
 
     expect(res.statusCode).toBe(409);
   });

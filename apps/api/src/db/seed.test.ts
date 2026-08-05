@@ -57,7 +57,16 @@ describe("seed", () => {
     expect(taskInserts[6][1][5]).toBeNull();
     expect(taskInserts[0][1][5]).not.toBeNull();
 
-    expect(consoleLogSpy).toHaveBeenCalledWith("Seeded 5 users and 30 tasks.");
+    // Each user is inserted with a non-empty password_hash (4th bind param)
+    // computed once via the real hashing path, so demo accounts can log in.
+    for (const insert of userInserts) {
+      expect(typeof insert[1][3]).toBe("string");
+      expect(insert[1][3].length).toBeGreaterThan(0);
+    }
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      'Seeded 5 users and 30 tasks. Demo accounts can log in with password "password123".',
+    );
     consoleLogSpy.mockRestore();
   });
 

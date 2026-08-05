@@ -9,7 +9,10 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.2",
+    "@fastify/jwt": "^10.2.1",
     "@teampulse/shared": "workspace:*",
+    "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.2",
     "fastify": "^5.2.0",
     "pg": "^8.22.0",

@@ -33,7 +33,7 @@ export const userSchema = z.object({
 
 export const createNoteSchema = z.object({
   taskId: z.string().uuid().optional(),
-  authorId: z.string().uuid(),
+  authorId: z.string().uuid().optional(),
   body: z.string().min(1),
 });
 
@@ -41,7 +41,20 @@ export const updateNoteSchema = z.object({
   body: z.string().min(1),
 });
 
+export const registerSchema = z.object({
+  name: z.string().min(1),
+  email: z.string().email(),
+  password: z.string().min(8),
+});
+
+export const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type CreateNoteInput = z.infer<typeof createNoteSchema>;
 export type UpdateNoteInput = z.infer<typeof updateNoteSchema>;
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;

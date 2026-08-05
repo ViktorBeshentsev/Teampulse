@@ -1,3 +1,5 @@
+import cookie from "@fastify/cookie";
+import jwt from "@fastify/jwt";
 import Fastify from "fastify";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryTaskRepository } from "../repositories/task-repository.js";
@@ -6,8 +8,14 @@ import { taskRoutes } from "./tasks.js";
 
 async function buildApp() {
   const app = Fastify();
+  await app.register(cookie);
+  await app.register(jwt, { secret: "test-secret", cookie: { cookieName: "token", signed: false } });
   await taskRoutes(app, new InMemoryTaskRepository());
   return app;
+}
+
+function authCookies(app: Awaited<ReturnType<typeof buildApp>>) {
+  return { token: app.jwt.sign({ sub: "test-user" }) };
 }
 
 describe("task routes", () => {
@@ -21,6 +29,7 @@ describe("task routes", () => {
     const createRes = await app.inject({
       method: "POST",
       url: "/tasks",
+      cookies: authCookies(app),
       payload: { title: "Write docs" },
     });
     expect(createRes.statusCode).toBe(201);
@@ -37,6 +46,7 @@ describe("task routes", () => {
     const res = await app.inject({
       method: "POST",
       url: "/tasks",
+      cookies: authCookies(app),
       payload: { title: "" },
     });
     expect(res.statusCode).toBe(400);
@@ -51,6 +61,7 @@ describe("task routes", () => {
     const createRes = await app.inject({
       method: "POST",
       url: "/tasks",
+      cookies: authCookies(app),
       payload: { title: "Write docs" },
     });
     const { id } = createRes.json();
@@ -58,12 +69,17 @@ describe("task routes", () => {
     const patchRes = await app.inject({
       method: "PATCH",
       url: `/tasks/${id}`,
+      cookies: authCookies(app),
       payload: { status: "done" },
     });
     expect(patchRes.statusCode).toBe(200);
     expect(patchRes.json().status).toBe("done");
 
-    const deleteRes = await app.inject({ method: "DELETE", url: `/tasks/${id}` });
+    const deleteRes = await app.inject({
+      method: "DELETE",
+      url: `/tasks/${id}`,
+      cookies: authCookies(app),
+    });
     expect(deleteRes.statusCode).toBe(204);
 
     const getRes = await app.inject({ method: "GET", url: `/tasks/${id}` });
@@ -74,6 +90,7 @@ describe("task routes", () => {
     const createRes = await app.inject({
       method: "POST",
       url: "/tasks",
+      cookies: authCookies(app),
       payload: { title: "Write docs" },
     });
     const created = createRes.json();
@@ -95,10 +112,16 @@ describe("task routes", () => {
   });
 
   it("filters by priority", async () => {
-    await app.inject({ method: "POST", url: "/tasks", payload: { title: "Low", priority: "low" } });
+    await app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(app),
+      payload: { title: "Low", priority: "low" },
+    });
     const highRes = await app.inject({
       method: "POST",
       url: "/tasks",
+      cookies: authCookies(app),
       payload: { title: "High", priority: "high" },
     });
     const high = highRes.json();
@@ -111,6 +134,7 @@ describe("task routes", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/tasks/missing",
+      cookies: authCookies(app),
       payload: { status: "done" },
     });
     expect(res.statusCode).toBe(404);
@@ -120,18 +144,61 @@ describe("task routes", () => {
     const createRes = await app.inject({
       method: "POST",
       url: "/tasks",
+      cookies: authCookies(app),
       payload: { title: "Write docs" },
     });
     const { id } = createRes.json();
 
-    const res = await app.inject({ method: "PATCH", url: `/tasks/${id}`, payload: {} });
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies: authCookies(app),
+      payload: {},
+    });
 
     expect(res.statusCode).toBe(400);
   });
 
   it("returns 404 when deleting a missing task", async () => {
-    const res = await app.inject({ method: "DELETE", url: "/tasks/missing" });
+    const res = await app.inject({
+      method: "DELETE",
+      url: "/tasks/missing",
+      cookies: authCookies(app),
+    });
     expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 401 when creating a task without authentication", async () => {
+    const res = await app.inject({ method: "POST", url: "/tasks", payload: { title: "Write docs" } });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("returns 401 when updating a task without authentication", async () => {
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(app),
+      payload: { title: "Write docs" },
+    });
+    const { id } = createRes.json();
+
+    const res = await app.inject({ method: "PATCH", url: `/tasks/${id}`, payload: { status: "done" } });
+
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("returns 401 when deleting a task without authentication", async () => {
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(app),
+      payload: { title: "Write docs" },
+    });
+    const { id } = createRes.json();
+
+    const res = await app.inject({ method: "DELETE", url: `/tasks/${id}` });
+
+    expect(res.statusCode).toBe(401);
   });
 
   it("propagates a non-validation error instead of swallowing it", async () => {
@@ -146,11 +213,14 @@ describe("task routes", () => {
       linkGithubIssue: async () => undefined,
     };
     const customApp = Fastify();
+    await customApp.register(cookie);
+    await customApp.register(jwt, { secret: "test-secret", cookie: { cookieName: "token", signed: false } });
     await taskRoutes(customApp, failingRepository);
 
     const res = await customApp.inject({
       method: "POST",
       url: "/tasks",
+      cookies: { token: customApp.jwt.sign({ sub: "test-user" }) },
       payload: { title: "Write docs" },
     });
 

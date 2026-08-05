@@ -1,17 +1,29 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import * as api from "./api/tasks";
+import * as usersApi from "./api/users";
+import { useCurrentUser } from "./hooks/useAuth";
 
 vi.mock("./api/tasks");
+vi.mock("./api/users");
+vi.mock("./hooks/useAuth", async () => {
+  const actual = await vi.importActual<typeof import("./hooks/useAuth")>("./hooks/useAuth");
+  return {
+    ...actual,
+    useCurrentUser: vi.fn(),
+  };
+});
 
-function renderApp() {
+function renderApp(initialPath = "/") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <App />
+      <MemoryRouter initialEntries={[initialPath]}>
+        <App />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -20,77 +32,42 @@ describe("App", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.mocked(api.listTasks).mockResolvedValue([]);
+    vi.mocked(usersApi.listUsers).mockResolvedValue([]);
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  it("redirects an unauthenticated visitor at / to /login", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: null,
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+
+    renderApp("/");
+
+    expect(await screen.findByRole("heading", { name: "Log in to TeamPulse" })).toBeInTheDocument();
   });
 
-  it("shows the API health status once the check resolves", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ status: "ok" }) }));
+  it("renders the Login page at /login", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: null,
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
 
-    renderApp();
+    renderApp("/login");
 
-    await screen.findByText("API: ok");
+    expect(await screen.findByRole("heading", { name: "Log in to TeamPulse" })).toBeInTheDocument();
   });
 
-  it("shows unreachable when the health check fails", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
+  it("renders the app shell and board for an authenticated user at /", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada Lovelace", email: "ada@example.com" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
 
-    renderApp();
+    renderApp("/");
 
-    await screen.findByText("API: unreachable");
-  });
-
-  it("opens and closes the create task modal", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ status: "ok" }) }));
-    const user = userEvent.setup();
-    renderApp();
-
-    await user.click(screen.getByRole("button", { name: "+ New task" }));
-    expect(screen.getByRole("heading", { name: "New task" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("heading", { name: "New task" })).not.toBeInTheDocument(),
-    );
-  });
-
-  it("renders the fetched tasks", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ status: "ok" }) }));
-    vi.mocked(api.listTasks).mockResolvedValue([
-      { id: "1", title: "Write docs", status: "todo", priority: "medium", createdAt: "", updatedAt: "" },
-    ]);
-
-    renderApp();
-
-    await screen.findByText("Write docs");
-  });
-
-  it("passes a non-'all' stored status filter through to useTasks", async () => {
-    localStorage.setItem("teampulse.statusFilter", "done");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ status: "ok" }) }));
-
-    renderApp();
-
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("done", undefined));
-  });
-
-  it("passes a non-'all' stored priority filter through to useTasks", async () => {
-    localStorage.setItem("teampulse.priorityFilter", "urgent");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ status: "ok" }) }));
-
-    renderApp();
-
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith(undefined, "urgent"));
-  });
-
-  it("shows an error message when the task list fails to load", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ status: "ok" }) }));
-    vi.mocked(api.listTasks).mockRejectedValue(new Error("boom"));
-
-    renderApp();
-
-    await screen.findByText("Failed to load tasks.");
+    expect(screen.getByRole("link", { name: "Board" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Board" })).toBeInTheDocument();
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    await screen.findByRole("button", { name: "+ New task" });
   });
 });

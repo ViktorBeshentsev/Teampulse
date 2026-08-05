@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { ZodError } from "zod";
 import { createNoteSchema, updateNoteSchema } from "@teampulse/shared";
+import { requireAuth } from "../auth/require-auth.js";
 import type { NoteRepository } from "../repositories/note-repository.js";
 
 export async function noteRoutes(app: FastifyInstance, repository: NoteRepository) {
@@ -18,17 +19,17 @@ export async function noteRoutes(app: FastifyInstance, repository: NoteRepositor
     return note;
   });
 
-  app.post("/notes", async (request, reply) => {
+  app.post("/notes", { preHandler: requireAuth }, async (request, reply) => {
     try {
       const input = createNoteSchema.parse(request.body);
-      const note = await repository.create(input);
+      const note = await repository.create({ ...input, authorId: request.user.id });
       return reply.status(201).send(note);
     } catch (error) {
       return handleZodError(error, reply);
     }
   });
 
-  app.patch("/notes/:id", async (request, reply) => {
+  app.patch("/notes/:id", { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     try {
       const input = updateNoteSchema.parse(request.body);
@@ -42,7 +43,7 @@ export async function noteRoutes(app: FastifyInstance, repository: NoteRepositor
     }
   });
 
-  app.delete("/notes/:id", async (request, reply) => {
+  app.delete("/notes/:id", { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const removed = await repository.remove(id);
     if (!removed) {

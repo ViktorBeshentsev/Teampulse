@@ -8,6 +8,7 @@ export const usersTable = pgTable("users", {
   id: uuid("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull(),
+  passwordHash: text("password_hash"),
 });
 
 export const tasksTable = pgTable("tasks", {

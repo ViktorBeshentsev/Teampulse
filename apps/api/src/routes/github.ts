@@ -1,9 +1,10 @@
 import type { FastifyInstance } from "fastify";
+import { requireAuth } from "../auth/require-auth.js";
 import type { GithubClient } from "../github/client.js";
 import type { TaskRepository } from "../repositories/task-repository.js";
 
 export async function githubRoutes(app: FastifyInstance, repository: TaskRepository, github: GithubClient) {
-  app.post("/tasks/:id/github-issue", async (request, reply) => {
+  app.post("/tasks/:id/github-issue", { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const task = await repository.get(id);
     if (!task) {

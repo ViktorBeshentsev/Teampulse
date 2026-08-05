@@ -10,6 +10,7 @@ export default defineConfig({
       "/tasks": "http://localhost:3001",
       "/users": "http://localhost:3001",
       "/notes": "http://localhost:3001",
+      "/auth": "http://localhost:3001",
     },
   },
   test: {

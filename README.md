@@ -1,15 +1,15 @@
 # TeamPulse
 
-An internal dashboard for an engineering team: a single place to see tasks, the notes attached to them, team activity in numbers, and the link to GitHub. Today it's a task board — create tasks, filter and update their status. See [`.claude/docs/product-spec.md`](.claude/docs/product-spec.md) for the full product vision and what's built vs. planned.
+An internal dashboard for an engineering team: a single place to see tasks, the notes attached to them, team activity in numbers, and the link to GitHub. Today it's a Jira-style Kanban board — register or log in, create tasks, move them across status columns, filter by priority, and comment on a task from its detail panel. See [`.claude/docs/product-spec.md`](.claude/docs/product-spec.md) for the full product vision and what's built vs. planned.
 
-There's no authentication — it's designed around a small, trusted internal team.
+Real accounts, real login: registration and email+password sign-in are required to create, edit, or delete anything (reads stay open). See [`.claude/docs/api.md`](.claude/docs/api.md)'s Auth section for how sessions work.
 
 ## Tech stack
 
 pnpm workspace monorepo:
 
-- **`apps/web`** — Vite + React 18 + TypeScript
-- **`apps/api`** — Fastify + TypeScript, backed by Postgres
+- **`apps/web`** — Vite + React 18 + TypeScript, Tailwind CSS, React Router
+- **`apps/api`** — Fastify + TypeScript, backed by Postgres, JWT-in-a-cookie auth
 - **`packages/shared`** — Zod schemas and types shared between web and api
 - **`tools/mcp-teampulse`** — internal MCP server tooling (workload/staleness queries), not part of the product itself
 
@@ -20,6 +20,7 @@ pnpm workspace monorepo:
 - A reachable Postgres — `docker compose up -d postgres` (see below), or a local instance matching `DATABASE_URL`. Required for `apps/api` to start, in dev and for its tests.
 - Docker, only if you'd rather run the stack in containers than install Node/pnpm locally
 - A `GITHUB_PERSONAL_ACCESS_TOKEN` in `.env` with `repo` scope, and optionally `GITHUB_REPO` (`owner/repo`, defaults to `ViktorBeshentsevNIX/Teampulse`) — required for `apps/api` to start at all, since the Integrations module (`.claude/docs/api.md`) creates real GitHub issues via this token.
+- A `JWT_SECRET` in `.env` — required for `apps/api` to start at all (same treatment as `GITHUB_PERSONAL_ACCESS_TOKEN`: no default, never hardcoded). It signs the login session's JWT.
 
 ## Getting started
 
@@ -28,13 +29,15 @@ pnpm install
 pnpm dev
 ```
 
-This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health`, `/tasks`, `/users`, and `/notes` to the API, so the app just fetches same-origin paths.
+This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health`, `/tasks`, `/users`, `/notes`, and `/auth` to the API, so the app just fetches same-origin paths. Visiting the app redirects you to `/login`; use "Register" to create an account (password ≥ 8 characters), or log in with a seeded demo account after running the seed script below.
 
 To populate the database with demo data (5 users, ~30 tasks with varied statuses/priorities/assignees, and matching `task_events`):
 
 ```bash
 pnpm --filter @teampulse/api seed
 ```
+
+Seeded users can log in with the password printed in the seed script's completion message (currently `password123`) — see [`.claude/docs/api.md`](.claude/docs/api.md)'s Seeding section.
 
 Alternatively, without installing Node/pnpm locally:
 
@@ -65,8 +68,8 @@ pnpm --filter @teampulse/web test   # or @teampulse/api / @teampulse/shared
 
 ## Project structure
 
-- [`apps/web`](.claude/docs/web.md) — the task board UI: components, hooks, and data-fetching layer
-- [`apps/api`](.claude/docs/api.md) — REST API: routes, validation, Postgres-backed task repository
+- [`apps/web`](.claude/docs/web.md) — the Kanban board UI: routing/auth pages, components, hooks, and data-fetching layer
+- [`apps/api`](.claude/docs/api.md) — REST API: routes, auth, validation, Postgres-backed repositories
 - [`packages/shared`](.claude/docs/shared.md) — `Task`/`TaskStatus` types and Zod schemas both apps build on
 - [`tools/mcp-teampulse`](.claude/docs/mcp-teampulse.md) — MCP server exposing team-workload and stale-task queries
 

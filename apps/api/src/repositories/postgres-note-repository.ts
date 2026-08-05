@@ -1,9 +1,9 @@
 import type pg from "pg";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { CreateNoteInput, Note, UpdateNoteInput } from "@teampulse/shared";
+import type { Note, UpdateNoteInput } from "@teampulse/shared";
 import { noteEventsTable, notesTable } from "../db/drizzle-schema.js";
-import type { NoteRepository } from "./note-repository.js";
+import type { CreateNoteRepositoryInput, NoteRepository } from "./note-repository.js";
 
 type NoteRow = typeof notesTable.$inferSelect;
 
@@ -39,7 +39,7 @@ export class PostgresNoteRepository implements NoteRepository {
     return row ? mapRow(row) : undefined;
   }
 
-  async create(input: CreateNoteInput): Promise<Note> {
+  async create(input: CreateNoteRepositoryInput): Promise<Note> {
     return this.db.transaction(async (tx) => {
       const now = new Date();
       const [row] = await tx
