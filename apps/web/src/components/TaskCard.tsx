@@ -1,9 +1,7 @@
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
-import { TASK_STATUSES } from "@teampulse/shared";
-import type { Task, TaskStatus } from "@teampulse/shared";
-import { useUpdateTask } from "../hooks/useTasks";
+import type { Task } from "@teampulse/shared";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
 import GithubIntegration from "./GithubIntegration";
 
@@ -24,10 +22,9 @@ function initials(name: string) {
 }
 
 function TaskCard({ task, assigneeName, onOpen, isOverlay }: TaskCardProps) {
-  const updateTask = useUpdateTask();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
-    data: { status: task.status },
+    data: { columnId: task.columnId },
   });
 
   return (
@@ -49,15 +46,26 @@ function TaskCard({ task, assigneeName, onOpen, isOverlay }: TaskCardProps) {
         >
           <GripVertical className="h-4 w-4" aria-hidden="true" />
         </span>
+        <span className="whitespace-nowrap text-xs font-semibold text-slate-400">{task.key}</span>
         <span className="text-sm font-medium text-ink">{task.title}</span>
       </div>
 
       <div className="flex items-center justify-between gap-2">
-        <span
-          className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${PRIORITY_BADGE_CLASSES[task.priority]}`}
-        >
-          {task.priority}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${PRIORITY_BADGE_CLASSES[task.priority]}`}
+          >
+            {task.priority}
+          </span>
+          {task.storyPoints !== undefined && (
+            <span
+              className="rounded px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 border border-slate-300"
+              title="Story points"
+            >
+              {task.storyPoints} pts
+            </span>
+          )}
+        </div>
 
         {assigneeName ? (
           <span
@@ -71,24 +79,7 @@ function TaskCard({ task, assigneeName, onOpen, isOverlay }: TaskCardProps) {
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2">
-        <div onClick={(event) => event.stopPropagation()}>
-          <select
-            aria-label="Status"
-            className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs capitalize"
-            value={task.status}
-            onChange={(event) =>
-              updateTask.mutate({ id: task.id, input: { status: event.target.value as TaskStatus } })
-            }
-          >
-            {TASK_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {status.replace("_", " ")}
-              </option>
-            ))}
-          </select>
-        </div>
-
+      <div className="flex items-center justify-end gap-2" onClick={(event) => event.stopPropagation()}>
         <GithubIntegration task={task} />
       </div>
     </div>

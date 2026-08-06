@@ -18,9 +18,13 @@ describe("index barrel exports", () => {
   });
 
   it("re-exports the schemas from ./schemas.js", () => {
+    const columnId = "33333333-3333-3333-3333-333333333333";
     expect(taskStatusSchema.parse("done")).toBe("done");
     expect(taskPrioritySchema.parse("low")).toBe("low");
-    expect(createTaskSchema.parse({ title: "Write docs" })).toEqual({ title: "Write docs" });
+    expect(createTaskSchema.parse({ title: "Write docs", columnId })).toEqual({
+      title: "Write docs",
+      columnId,
+    });
     expect(() => updateTaskSchema.parse({})).toThrow();
     expect(
       createNoteSchema.parse({ authorId: "11111111-1111-1111-1111-111111111111", body: "hello" }),

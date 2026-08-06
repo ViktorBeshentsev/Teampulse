@@ -5,14 +5,20 @@ import { loadAuthConfig } from "./auth/config.js";
 import { createPool } from "./db/pool.js";
 import { runMigrations } from "./db/schema.js";
 import { loadGithubConfig, RestGithubClient } from "./github/client.js";
+import { PostgresBoardColumnRepository } from "./repositories/postgres-board-column-repository.js";
+import { PostgresBoardRepository } from "./repositories/postgres-board-repository.js";
 import { PostgresNoteRepository } from "./repositories/postgres-note-repository.js";
 import { PostgresTaskRepository } from "./repositories/postgres-task-repository.js";
 import { PostgresUserRepository } from "./repositories/postgres-user-repository.js";
+import { PostgresWorkspaceRepository } from "./repositories/postgres-workspace-repository.js";
 import { authRoutes } from "./routes/auth.js";
+import { boardColumnRoutes } from "./routes/board-columns.js";
+import { boardRoutes } from "./routes/boards.js";
 import { githubRoutes } from "./routes/github.js";
 import { noteRoutes } from "./routes/notes.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { userRoutes } from "./routes/users.js";
+import { workspaceRoutes } from "./routes/workspaces.js";
 
 const app = Fastify();
 const authConfig = loadAuthConfig();
@@ -21,6 +27,9 @@ await runMigrations(pool);
 const taskRepository = new PostgresTaskRepository(pool);
 const userRepository = new PostgresUserRepository(pool);
 const noteRepository = new PostgresNoteRepository(pool);
+const workspaceRepository = new PostgresWorkspaceRepository(pool);
+const boardRepository = new PostgresBoardRepository(pool);
+const boardColumnRepository = new PostgresBoardColumnRepository(pool);
 const github = new RestGithubClient(loadGithubConfig());
 
 await app.register(cookie);
@@ -34,11 +43,14 @@ app.get("/health", async () => {
   return { status: "ok" };
 });
 
-await taskRoutes(app, taskRepository);
+await taskRoutes(app, { taskRepository, boardColumnRepository, boardRepository, workspaceRepository });
 await userRoutes(app, userRepository);
 await githubRoutes(app, taskRepository, github);
 await noteRoutes(app, noteRepository);
 await authRoutes(app, userRepository);
+await workspaceRoutes(app, workspaceRepository, taskRepository, boardRepository, boardColumnRepository);
+await boardRoutes(app, boardRepository, boardColumnRepository);
+await boardColumnRoutes(app, boardColumnRepository, taskRepository);
 
 app.listen({ port: 3001, host: "0.0.0.0" }, (err, address) => {
   if (err) {

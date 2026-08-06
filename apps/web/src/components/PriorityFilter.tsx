@@ -7,28 +7,46 @@ interface PriorityFilterProps {
   onChange: (value: TaskPriority | "all") => void;
 }
 
-function PriorityFilter({ value, onChange }: PriorityFilterProps) {
-  const badgeClasses =
-    value === "all" ? "bg-slate-100 text-slate-600 border border-slate-300" : PRIORITY_BADGE_CLASSES[value];
+const PILL_BASE_CLASSES = "rounded-full border px-3 py-1 text-sm font-medium capitalize transition-colors";
 
+const PRIORITY_FILTER_ACTIVE_CLASSES: Record<TaskPriority, string> = {
+  low: "bg-slate-600 text-white border-slate-600",
+  medium: "bg-primary text-white border-primary",
+  high: "bg-danger text-white border-danger",
+  urgent: "bg-danger-dark text-white border-danger-dark",
+};
+
+function PriorityFilter({ value, onChange }: PriorityFilterProps) {
   return (
-    <div className="flex items-center gap-2">
-      <select
-        aria-label="Priority filter"
-        className="rounded border border-slate-300 px-2 py-1 text-sm capitalize focus:border-primary focus:outline-none"
-        value={value}
-        onChange={(event) => onChange(event.target.value as TaskPriority | "all")}
+    <div role="group" aria-label="Priority filter" className="inline-flex flex-wrap items-center gap-1.5">
+      <button
+        type="button"
+        aria-pressed={value === "all"}
+        onClick={() => onChange("all")}
+        className={`${PILL_BASE_CLASSES} ${
+          value === "all"
+            ? "border-ink bg-ink text-white"
+            : "border-slate-300 bg-white text-slate-500 hover:border-slate-400"
+        }`}
       >
-        <option value="all">All priorities</option>
-        {TASK_PRIORITIES.map((priority) => (
-          <option key={priority} value={priority}>
+        All
+      </button>
+      {TASK_PRIORITIES.map((priority) => {
+        const isActive = value === priority;
+        return (
+          <button
+            key={priority}
+            type="button"
+            aria-pressed={isActive}
+            onClick={() => onChange(priority)}
+            className={`${PILL_BASE_CLASSES} ${
+              isActive ? PRIORITY_FILTER_ACTIVE_CLASSES[priority] : `${PRIORITY_BADGE_CLASSES[priority]} hover:opacity-80`
+            }`}
+          >
             {priority}
-          </option>
-        ))}
-      </select>
-      <span className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${badgeClasses}`}>
-        {value === "all" ? "All" : value}
-      </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

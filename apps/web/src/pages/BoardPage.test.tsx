@@ -1,19 +1,35 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BoardPage from "./BoardPage";
 import * as api from "../api/tasks";
 import * as usersApi from "../api/users";
+import * as boardsApi from "../api/boards";
+import * as boardColumnsApi from "../api/board-columns";
 
 vi.mock("../api/tasks");
 vi.mock("../api/users");
+vi.mock("../api/boards");
+vi.mock("../api/board-columns");
+
+const COLUMNS = [
+  { id: "col-todo", boardId: "board-1", label: "Todo", position: 0, createdAt: "" },
+  { id: "col-in-progress", boardId: "board-1", label: "In Progress", position: 1, createdAt: "" },
+  { id: "col-review", boardId: "board-1", label: "Review", position: 2, createdAt: "" },
+  { id: "col-done", boardId: "board-1", label: "Done", position: 3, createdAt: "" },
+];
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <BoardPage />
+      <MemoryRouter initialEntries={["/w/ws-1/b/board-1"]}>
+        <Routes>
+          <Route path="/w/:workspaceId/b/:boardId" element={<BoardPage />} />
+        </Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -23,11 +39,24 @@ describe("BoardPage", () => {
     localStorage.clear();
     vi.mocked(api.listTasks).mockResolvedValue([]);
     vi.mocked(usersApi.listUsers).mockResolvedValue([]);
+    vi.mocked(boardsApi.listBoards).mockResolvedValue([
+      { id: "board-1", workspaceId: "ws-1", name: "Main", type: "kanban", position: 0, createdAt: "", updatedAt: "" },
+    ]);
+    vi.mocked(boardColumnsApi.listBoardColumns).mockResolvedValue(COLUMNS);
   });
 
   it("renders the fetched tasks into the board", async () => {
     vi.mocked(api.listTasks).mockResolvedValue([
-      { id: "1", title: "Write docs", status: "todo", priority: "medium", createdAt: "", updatedAt: "" },
+      {
+        id: "1",
+        title: "Write docs",
+        workspaceId: "ws-1",
+        columnId: "col-todo",
+        key: "TP-1",
+        priority: "medium",
+        createdAt: "",
+        updatedAt: "",
+      },
     ]);
 
     renderPage();
@@ -35,13 +64,13 @@ describe("BoardPage", () => {
     await screen.findByText("Write docs");
   });
 
-  it("renders all four status columns even with no tasks", async () => {
+  it("renders all four board columns even with no tasks", async () => {
     renderPage();
 
-    await screen.findByText("todo");
-    expect(screen.getByText("in progress")).toBeInTheDocument();
-    expect(screen.getByText("review")).toBeInTheDocument();
-    expect(screen.getByText("done")).toBeInTheDocument();
+    await screen.findByText("Todo");
+    expect(screen.getByText("In Progress")).toBeInTheDocument();
+    expect(screen.getByText("Review")).toBeInTheDocument();
+    expect(screen.getByText("Done")).toBeInTheDocument();
   });
 
   it("passes a non-'all' stored priority filter through to useTasks", async () => {
@@ -49,7 +78,13 @@ describe("BoardPage", () => {
 
     renderPage();
 
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith(undefined, "urgent"));
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("board-1", "urgent"));
+  });
+
+  it("passes the boardId from the route through to useTasks", async () => {
+    renderPage();
+
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("board-1", undefined));
   });
 
   it("shows an error message when the task list fails to load", async () => {
@@ -63,9 +98,105 @@ describe("BoardPage", () => {
   it("opens the create task modal when + New task is clicked", async () => {
     const user = userEvent.setup();
     renderPage();
+    await screen.findByText("Todo");
 
     await user.click(screen.getByRole("button", { name: "+ New task" }));
 
     expect(screen.getByRole("heading", { name: "New task" })).toBeInTheDocument();
+  });
+
+  it("narrows the board to tasks matching the search query", async () => {
+    vi.mocked(api.listTasks).mockResolvedValue([
+      {
+        id: "1",
+        title: "Write docs",
+        workspaceId: "ws-1",
+        columnId: "col-todo",
+        key: "TP-1",
+        priority: "medium",
+        createdAt: "",
+        updatedAt: "",
+      },
+      {
+        id: "2",
+        title: "Fix bug",
+        workspaceId: "ws-1",
+        columnId: "col-todo",
+        key: "TP-2",
+        priority: "medium",
+        createdAt: "",
+        updatedAt: "",
+      },
+    ]);
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByText("Write docs");
+    expect(screen.getByText("Fix bug")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Search tasks" }), "docs");
+
+    expect(screen.getByText("Write docs")).toBeInTheDocument();
+    expect(screen.queryByText("Fix bug")).not.toBeInTheDocument();
+  });
+
+  it("reorders tasks within a column when Title (A-Z) sort is selected", async () => {
+    vi.mocked(api.listTasks).mockResolvedValue([
+      {
+        id: "1",
+        title: "Zebra task",
+        workspaceId: "ws-1",
+        columnId: "col-todo",
+        key: "TP-1",
+        priority: "medium",
+        createdAt: "",
+        updatedAt: "",
+      },
+      {
+        id: "2",
+        title: "Apple task",
+        workspaceId: "ws-1",
+        columnId: "col-todo",
+        key: "TP-2",
+        priority: "medium",
+        createdAt: "",
+        updatedAt: "",
+      },
+    ]);
+    const user = userEvent.setup();
+    const { container } = renderPage();
+
+    await screen.findByText("Zebra task");
+    expect(container.innerHTML.indexOf("Zebra task")).toBeLessThan(container.innerHTML.indexOf("Apple task"));
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Sort by" }), "title");
+
+    expect(container.innerHTML.indexOf("Apple task")).toBeLessThan(container.innerHTML.indexOf("Zebra task"));
+  });
+
+  it("renders BacklogList instead of the Kanban columns for a backlog-type board", async () => {
+    vi.mocked(boardsApi.listBoards).mockResolvedValue([
+      { id: "board-1", workspaceId: "ws-1", name: "Backlog", type: "backlog", position: 0, createdAt: "", updatedAt: "" },
+    ]);
+    vi.mocked(boardColumnsApi.listBoardColumns).mockResolvedValue([
+      { id: "col-backlog", boardId: "board-1", label: "Backlog", position: 0, createdAt: "" },
+    ]);
+    vi.mocked(api.listTasks).mockResolvedValue([
+      {
+        id: "1",
+        title: "Write docs",
+        workspaceId: "ws-1",
+        columnId: "col-backlog",
+        key: "TP-1",
+        priority: "medium",
+        createdAt: "",
+        updatedAt: "",
+      },
+    ]);
+
+    renderPage();
+
+    await screen.findByText("Write docs");
+    expect(screen.queryByText("Todo", { selector: "span" })).not.toBeInTheDocument();
   });
 });

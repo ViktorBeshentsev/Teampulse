@@ -1,15 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Task } from "@teampulse/shared";
+import type { BoardColumn as BoardColumnType, Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useUpdateTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
 import { useCreateGithubIssue, usePrStatus } from "../hooks/useGithubIntegration";
 import BoardColumn from "./BoardColumn";
-
-vi.mock("../hooks/useTasks", () => ({
-  useUpdateTask: vi.fn(),
-}));
 
 vi.mock("../hooks/useUsers", () => ({
   useUsers: vi.fn(),
@@ -20,10 +15,14 @@ vi.mock("../hooks/useGithubIntegration", () => ({
   usePrStatus: vi.fn(),
 }));
 
+const todoColumn: BoardColumnType = { id: "col-1", boardId: "board-1", label: "Todo", position: 0, createdAt: "" };
+
 const baseTask: Task = {
   id: "1",
   title: "Write docs",
-  status: "todo",
+  workspaceId: "ws-1",
+  columnId: "col-1",
+  key: "TP-1",
   priority: "medium",
   createdAt: "",
   updatedAt: "",
@@ -34,7 +33,6 @@ describe("BoardColumn", () => {
 
   beforeEach(() => {
     onOpenTask.mockReset();
-    vi.mocked(useUpdateTask).mockReturnValue({ mutate: vi.fn() } as ReturnType<typeof useUpdateTask>);
     vi.mocked(useUsers).mockReturnValue({
       data: [{ id: "u1", name: "Alice", email: "alice@example.com" }],
     } as ReturnType<typeof useUsers>);
@@ -45,22 +43,22 @@ describe("BoardColumn", () => {
     vi.mocked(usePrStatus).mockReturnValue({ data: undefined } as ReturnType<typeof usePrStatus>);
   });
 
-  it("renders the status label and task count", () => {
-    render(<BoardColumn status="todo" tasks={[baseTask]} onOpenTask={onOpenTask} />);
+  it("renders the column label and task count", () => {
+    render(<BoardColumn column={todoColumn} tasks={[baseTask]} onOpenTask={onOpenTask} />);
 
-    expect(screen.getByText("todo", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("Todo", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("1")).toBeInTheDocument();
   });
 
   it("renders zero as the count for an empty column", () => {
-    render(<BoardColumn status="todo" tasks={[]} onOpenTask={onOpenTask} />);
+    render(<BoardColumn column={todoColumn} tasks={[]} onOpenTask={onOpenTask} />);
 
     expect(screen.getByText("0")).toBeInTheDocument();
   });
 
   it("resolves and renders the assignee name via useUsers", () => {
     render(
-      <BoardColumn status="todo" tasks={[{ ...baseTask, assigneeId: "u1" }]} onOpenTask={onOpenTask} />,
+      <BoardColumn column={todoColumn} tasks={[{ ...baseTask, assigneeId: "u1" }]} onOpenTask={onOpenTask} />,
     );
 
     expect(screen.getByTitle("Alice")).toBeInTheDocument();
@@ -68,7 +66,7 @@ describe("BoardColumn", () => {
 
   it("calls onOpenTask with the task id when a card is opened", async () => {
     const user = userEvent.setup();
-    render(<BoardColumn status="todo" tasks={[baseTask]} onOpenTask={onOpenTask} />);
+    render(<BoardColumn column={todoColumn} tasks={[baseTask]} onOpenTask={onOpenTask} />);
 
     await user.click(screen.getByText("Write docs"));
 

@@ -58,8 +58,153 @@ export const SCHEMA_SQL = `
 
   CREATE INDEX IF NOT EXISTS note_events_note_id_idx ON note_events (note_id);
   CREATE INDEX IF NOT EXISTS note_events_created_at_idx ON note_events (created_at);
+
+  -- Workspaces/boards/board_columns: Jira-style project structure. tasks.status
+  -- (above) is kept as a legacy, best-effort mirror of each task's column
+  -- position — apps/api writes it, tools/mcp-teampulse's workload/stale-task
+  -- queries still read it — rather than being dropped in this change.
+  CREATE TABLE IF NOT EXISTS workspaces (
+    id UUID PRIMARY KEY,
+    name TEXT NOT NULL,
+    key TEXT NOT NULL UNIQUE,
+    next_ticket_number INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE TABLE IF NOT EXISTS boards (
+    id UUID PRIMARY KEY,
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  -- "kanban" (default, column-based) or "backlog" (flat issue list, no
+  -- visible columns) — immutable after creation, see packages/shared/src/types.ts.
+  ALTER TABLE boards ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'kanban';
+
+  CREATE INDEX IF NOT EXISTS boards_workspace_id_idx ON boards (workspace_id);
+
+  CREATE TABLE IF NOT EXISTS board_columns (
+    id UUID PRIMARY KEY,
+    board_id UUID NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE INDEX IF NOT EXISTS board_columns_board_id_idx ON board_columns (board_id);
+
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS column_id UUID REFERENCES board_columns(id);
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS key TEXT;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS story_points INTEGER;
+
+  CREATE INDEX IF NOT EXISTS tasks_workspace_id_idx ON tasks (workspace_id);
+  CREATE INDEX IF NOT EXISTS tasks_column_id_idx ON tasks (column_id);
+
+  -- The two ALTER ... ADD COLUMN statements above only set ON DELETE CASCADE
+  -- for a column created fresh — re-running them against a DB where the
+  -- column (and its default NO ACTION FK) already exists is a no-op, so this
+  -- re-adds both constraints with CASCADE every startup: without it, deleting
+  -- a board/workspace that still has tasks fails with a foreign-key
+  -- violation instead of cascading, since NO ACTION blocks the delete.
+  ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_workspace_id_fkey;
+  ALTER TABLE tasks ADD CONSTRAINT tasks_workspace_id_fkey
+    FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE;
+  ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_column_id_fkey;
+  ALTER TABLE tasks ADD CONSTRAINT tasks_column_id_fkey
+    FOREIGN KEY (column_id) REFERENCES board_columns(id) ON DELETE CASCADE;
 `;
+
+const DEFAULT_WORKSPACE_KEY = "DEF";
+
+// Legacy status labels in column order — used only to seed the Default
+// workspace's Main board and to backfill pre-existing tasks' column_id/key.
+const DEFAULT_COLUMN_LABELS = ["Todo", "In Progress", "Review", "Done"];
 
 export async function runMigrations(pool: pg.Pool): Promise<void> {
   await pool.query(SCHEMA_SQL);
+  await seedDefaultWorkspaceIfMissing(pool);
+  await backfillTaskColumnsIfNeeded(pool);
+}
+
+async function seedDefaultWorkspaceIfMissing(pool: pg.Pool): Promise<void> {
+  const { rows } = await pool.query("SELECT id FROM workspaces LIMIT 1");
+  if (rows.length > 0) {
+    return;
+  }
+
+  const workspaceId = crypto.randomUUID();
+  const boardId = crypto.randomUUID();
+  await pool.query(
+    "INSERT INTO workspaces (id, name, key, next_ticket_number) VALUES ($1, $2, $3, 1)",
+    [workspaceId, "Default", DEFAULT_WORKSPACE_KEY],
+  );
+  await pool.query("INSERT INTO boards (id, workspace_id, name, position) VALUES ($1, $2, $3, 0)", [
+    boardId,
+    workspaceId,
+    "Main",
+  ]);
+  for (const [index, label] of DEFAULT_COLUMN_LABELS.entries()) {
+    await pool.query("INSERT INTO board_columns (id, board_id, label, position) VALUES ($1, $2, $3, $4)", [
+      crypto.randomUUID(),
+      boardId,
+      label,
+      index,
+    ]);
+  }
+}
+
+async function backfillTaskColumnsIfNeeded(pool: pg.Pool): Promise<void> {
+  const { rows: pending } = await pool.query<{ id: string; status: string }>(
+    "SELECT id, status FROM tasks WHERE column_id IS NULL ORDER BY created_at ASC",
+  );
+  if (pending.length === 0) {
+    return;
+  }
+
+  const { rows: workspaceRows } = await pool.query<{ id: string; next_ticket_number: number }>(
+    "SELECT id, next_ticket_number FROM workspaces WHERE key = $1",
+    [DEFAULT_WORKSPACE_KEY],
+  );
+  const workspace = workspaceRows[0];
+  if (!workspace) {
+    // Shouldn't happen — seedDefaultWorkspaceIfMissing runs just before this
+    // in the same runMigrations() call.
+    return;
+  }
+
+  const { rows: columnRows } = await pool.query<{ id: string; label: string }>(
+    `SELECT bc.id, bc.label FROM board_columns bc
+     JOIN boards b ON b.id = bc.board_id
+     WHERE b.workspace_id = $1
+     ORDER BY bc.position ASC`,
+    [workspace.id],
+  );
+  const statusToColumnId: Record<string, string | undefined> = {
+    todo: columnRows[0]?.id,
+    in_progress: columnRows[1]?.id,
+    review: columnRows[2]?.id,
+    done: columnRows[3]?.id,
+  };
+
+  let ticketNumber = workspace.next_ticket_number;
+  for (const task of pending) {
+    const columnId = statusToColumnId[task.status] ?? columnRows[0]?.id;
+    const key = `${DEFAULT_WORKSPACE_KEY}-${ticketNumber}`;
+    await pool.query("UPDATE tasks SET workspace_id = $1, column_id = $2, key = $3 WHERE id = $4", [
+      workspace.id,
+      columnId,
+      key,
+      task.id,
+    ]);
+    ticketNumber += 1;
+  }
+  await pool.query("UPDATE workspaces SET next_ticket_number = $1 WHERE id = $2", [
+    ticketNumber,
+    workspace.id,
+  ]);
 }

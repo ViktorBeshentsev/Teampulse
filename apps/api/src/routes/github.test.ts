@@ -7,6 +7,9 @@ import type { GithubClient } from "../github/client.js";
 import { InMemoryTaskRepository } from "../repositories/task-repository.js";
 import { githubRoutes } from "./github.js";
 
+const COLUMN_ID = "33333333-3333-3333-3333-333333333333";
+const WORKSPACE_ID = "55555555-5555-5555-5555-555555555555";
+
 async function buildApp(github: GithubClient, repository = new InMemoryTaskRepository()) {
   const app = Fastify();
   await app.register(cookie);
@@ -27,7 +30,7 @@ const fakeGithub: GithubClient = {
 describe("github routes", () => {
   it("creates a github issue for a task and links it", async () => {
     const { app, repository } = await buildApp(fakeGithub);
-    const task = await repository.create({ title: "Write docs" });
+    const task = await repository.create({ title: "Write docs", columnId: COLUMN_ID, workspaceId: WORKSPACE_ID, key: "TP-1" });
 
     const res = await app.inject({
       method: "POST",
@@ -43,7 +46,7 @@ describe("github routes", () => {
 
   it("returns 401 when creating a github issue without authentication", async () => {
     const { app, repository } = await buildApp(fakeGithub);
-    const task = await repository.create({ title: "Write docs" });
+    const task = await repository.create({ title: "Write docs", columnId: COLUMN_ID, workspaceId: WORKSPACE_ID, key: "TP-1" });
 
     const res = await app.inject({ method: "POST", url: `/tasks/${task.id}/github-issue` });
 
@@ -64,7 +67,7 @@ describe("github routes", () => {
 
   it("returns 409 when the task already has a linked issue", async () => {
     const { app, repository } = await buildApp(fakeGithub);
-    const task = await repository.create({ title: "Write docs" });
+    const task = await repository.create({ title: "Write docs", columnId: COLUMN_ID, workspaceId: WORKSPACE_ID, key: "TP-1" });
     await repository.linkGithubIssue(task.id, { number: 1, url: "https://github.com/o/r/issues/1" });
 
     const res = await app.inject({
@@ -86,7 +89,7 @@ describe("github routes", () => {
 
   it("returns 404 for pr status on a task with no linked issue", async () => {
     const { app, repository } = await buildApp(fakeGithub);
-    const task = await repository.create({ title: "Write docs" });
+    const task = await repository.create({ title: "Write docs", columnId: COLUMN_ID, workspaceId: WORKSPACE_ID, key: "TP-1" });
 
     const res = await app.inject({ method: "GET", url: `/tasks/${task.id}/github-pr` });
 
@@ -103,7 +106,7 @@ describe("github routes", () => {
       }),
     };
     const { app, repository } = await buildApp(github);
-    const task = await repository.create({ title: "Write docs" });
+    const task = await repository.create({ title: "Write docs", columnId: COLUMN_ID, workspaceId: WORKSPACE_ID, key: "TP-1" });
     await repository.linkGithubIssue(task.id, { number: 42, url: "https://github.com/o/r/issues/42" });
 
     const res = await app.inject({ method: "GET", url: `/tasks/${task.id}/github-pr` });

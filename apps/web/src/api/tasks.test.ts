@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe("listTasks", () => {
-  it("requests /tasks without a query when no status is given", async () => {
+  it("requests /tasks without a query when no boardId is given", async () => {
     const fetchMock = mockFetchOnce({ json: async () => [] });
 
     await listTasks();
@@ -25,12 +25,12 @@ describe("listTasks", () => {
     expect(fetchMock).toHaveBeenCalledWith("/tasks");
   });
 
-  it("appends an encoded status query when given", async () => {
+  it("appends an encoded boardId query when given", async () => {
     const fetchMock = mockFetchOnce({ json: async () => [] });
 
-    await listTasks("in_progress");
+    await listTasks("board-1");
 
-    expect(fetchMock).toHaveBeenCalledWith("/tasks?status=in_progress");
+    expect(fetchMock).toHaveBeenCalledWith("/tasks?boardId=board-1");
   });
 
   it("appends a priority query when given", async () => {
@@ -41,12 +41,12 @@ describe("listTasks", () => {
     expect(fetchMock).toHaveBeenCalledWith("/tasks?priority=high");
   });
 
-  it("combines status and priority queries when both are given", async () => {
+  it("combines boardId and priority queries when both are given", async () => {
     const fetchMock = mockFetchOnce({ json: async () => [] });
 
-    await listTasks("done", "urgent");
+    await listTasks("board-1", "urgent");
 
-    expect(fetchMock).toHaveBeenCalledWith("/tasks?status=done&priority=urgent");
+    expect(fetchMock).toHaveBeenCalledWith("/tasks?boardId=board-1&priority=urgent");
   });
 });
 
@@ -55,12 +55,12 @@ describe("createTask", () => {
     const task = { id: "1", title: "New" };
     const fetchMock = mockFetchOnce({ json: async () => task });
 
-    const result = await createTask({ title: "New" });
+    const result = await createTask({ title: "New", columnId: "col-1" });
 
     expect(fetchMock).toHaveBeenCalledWith("/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "New" }),
+      body: JSON.stringify({ title: "New", columnId: "col-1" }),
     });
     expect(result).toEqual(task);
   });
@@ -68,14 +68,14 @@ describe("createTask", () => {
 
 describe("updateTask", () => {
   it("patches the given task id", async () => {
-    const fetchMock = mockFetchOnce({ json: async () => ({ id: "1", status: "done" }) });
+    const fetchMock = mockFetchOnce({ json: async () => ({ id: "1", columnId: "col-2" }) });
 
-    await updateTask("1", { status: "done" });
+    await updateTask("1", { columnId: "col-2" });
 
     expect(fetchMock).toHaveBeenCalledWith("/tasks/1", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "done" }),
+      body: JSON.stringify({ columnId: "col-2" }),
     });
   });
 });

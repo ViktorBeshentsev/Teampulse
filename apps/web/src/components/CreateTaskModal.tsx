@@ -1,29 +1,35 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { TASK_PRIORITIES, TASK_STATUSES } from "@teampulse/shared";
-import type { TaskPriority, TaskStatus } from "@teampulse/shared";
+import { STORY_POINT_VALUES, TASK_PRIORITIES } from "@teampulse/shared";
+import type { BoardColumn, StoryPoints, TaskPriority } from "@teampulse/shared";
 import { useCreateTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
-import { STATUS_BADGE_CLASSES } from "../statusColors";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
 import Modal from "./Modal";
 
 interface CreateTaskModalProps {
+  columns: BoardColumn[];
   onClose: () => void;
 }
 
-function CreateTaskModal({ onClose }: CreateTaskModalProps) {
+function CreateTaskModal({ columns, onClose }: CreateTaskModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
-  const [status, setStatus] = useState<TaskStatus>("todo");
   const [priority, setPriority] = useState<TaskPriority>("medium");
+  const [storyPoints, setStoryPoints] = useState<StoryPoints | undefined>(undefined);
   const createTask = useCreateTask();
   const usersQuery = useUsers();
 
+  // A new ticket always lands in the board's first column (Todo for a Kanban
+  // board, the sole implicit column for a Backlog board) — there's no column
+  // picker here, by design: creating a task directly into an arbitrary
+  // later-stage column isn't something this app supports.
+  const columnId = columns[0]?.id ?? "";
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!title.trim()) {
+    if (!title.trim() || !columnId) {
       return;
     }
     createTask.mutate(
@@ -31,8 +37,9 @@ function CreateTaskModal({ onClose }: CreateTaskModalProps) {
         title: title.trim(),
         description: description.trim() || undefined,
         assigneeId: assigneeId || undefined,
-        status,
+        columnId,
         priority,
+        storyPoints,
       },
       { onSuccess: onClose },
     );
@@ -84,47 +91,40 @@ function CreateTaskModal({ onClose }: CreateTaskModalProps) {
           ))}
         </select>
 
-        <label htmlFor="task-status" className="text-xs font-medium text-slate-600">
-          Status
-        </label>
-        <div className="flex items-center gap-2">
-          <select
-            id="task-status"
-            className={`${inputClasses} capitalize`}
-            value={status}
-            onChange={(event) => setStatus(event.target.value as TaskStatus)}
-          >
-            {TASK_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s.replace("_", " ")}
-              </option>
-            ))}
-          </select>
-          <span className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${STATUS_BADGE_CLASSES[status]}`}>
-            {status.replace("_", " ")}
-          </span>
-        </div>
-
         <label htmlFor="task-priority" className="text-xs font-medium text-slate-600">
           Priority
         </label>
-        <div className="flex items-center gap-2">
-          <select
-            id="task-priority"
-            className={`${inputClasses} capitalize`}
-            value={priority}
-            onChange={(event) => setPriority(event.target.value as TaskPriority)}
-          >
-            {TASK_PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-          <span className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${PRIORITY_BADGE_CLASSES[priority]}`}>
-            {priority}
-          </span>
-        </div>
+        <select
+          id="task-priority"
+          className={`rounded px-2 py-1.5 text-sm font-medium capitalize focus:outline-none ${PRIORITY_BADGE_CLASSES[priority]}`}
+          value={priority}
+          onChange={(event) => setPriority(event.target.value as TaskPriority)}
+        >
+          {TASK_PRIORITIES.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+
+        <label htmlFor="task-story-points" className="text-xs font-medium text-slate-600">
+          Story points
+        </label>
+        <select
+          id="task-story-points"
+          className={inputClasses}
+          value={storyPoints ?? ""}
+          onChange={(event) =>
+            setStoryPoints(event.target.value === "" ? undefined : (Number(event.target.value) as StoryPoints))
+          }
+        >
+          <option value="">None</option>
+          {STORY_POINT_VALUES.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
 
         <div className="mt-2 flex justify-end gap-2">
           <button

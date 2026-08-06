@@ -1,15 +1,25 @@
-import type {
-  CreateTaskInput,
-  Task,
-  TaskPriority,
-  TaskStatus,
-  UpdateTaskInput,
-} from "@teampulse/shared";
+import type { CreateTaskInput, Task, TaskPriority, UpdateTaskInput } from "@teampulse/shared";
+
+// Repository-level input, distinct from the wire-level CreateTaskInput:
+// workspaceId and key are always server-derived (from the column's board and
+// the workspace's atomic ticket counter — see routes/tasks.ts), never
+// client-supplied. Same split as CreateNoteRepositoryInput/CreateNoteInput.
+export interface CreateTaskRepositoryInput extends CreateTaskInput {
+  workspaceId: string;
+  key: string;
+}
+
+export interface TaskListFilters {
+  workspaceId?: string;
+  columnId?: string;
+  columnIds?: string[];
+  priority?: TaskPriority;
+}
 
 export interface TaskRepository {
-  list(status?: TaskStatus, priority?: TaskPriority): Promise<Task[]>;
+  list(filters?: TaskListFilters): Promise<Task[]>;
   get(id: string): Promise<Task | undefined>;
-  create(input: CreateTaskInput): Promise<Task>;
+  create(input: CreateTaskRepositoryInput): Promise<Task>;
   update(id: string, input: UpdateTaskInput): Promise<Task | undefined>;
   remove(id: string): Promise<boolean>;
   linkGithubIssue(id: string, issue: { number: number; url: string }): Promise<Task | undefined>;
@@ -18,10 +28,14 @@ export interface TaskRepository {
 export class InMemoryTaskRepository implements TaskRepository {
   private readonly tasks = new Map<string, Task>();
 
-  async list(status?: TaskStatus, priority?: TaskPriority): Promise<Task[]> {
+  async list(filters: TaskListFilters = {}): Promise<Task[]> {
     const all = [...this.tasks.values()];
     return all.filter(
-      (task) => (!status || task.status === status) && (!priority || task.priority === priority),
+      (task) =>
+        (!filters.workspaceId || task.workspaceId === filters.workspaceId) &&
+        (!filters.columnId || task.columnId === filters.columnId) &&
+        (!filters.columnIds || filters.columnIds.includes(task.columnId)) &&
+        (!filters.priority || task.priority === filters.priority),
     );
   }
 
@@ -29,15 +43,18 @@ export class InMemoryTaskRepository implements TaskRepository {
     return this.tasks.get(id);
   }
 
-  async create(input: CreateTaskInput): Promise<Task> {
+  async create(input: CreateTaskRepositoryInput): Promise<Task> {
     const now = new Date().toISOString();
     const task: Task = {
       id: crypto.randomUUID(),
       title: input.title,
       description: input.description,
       assigneeId: input.assigneeId,
-      status: input.status ?? "todo",
+      workspaceId: input.workspaceId,
+      columnId: input.columnId,
+      key: input.key,
       priority: input.priority ?? "medium",
+      storyPoints: input.storyPoints,
       createdAt: now,
       updatedAt: now,
     };
@@ -53,6 +70,14 @@ export class InMemoryTaskRepository implements TaskRepository {
     const updated: Task = {
       ...existing,
       ...input,
+      // Explicit `null` clears story points/assignee; an absent key
+      // (undefined) means "don't touch it" and keeps the existing value.
+      storyPoints:
+        input.storyPoints === null
+          ? undefined
+          : (input.storyPoints ?? existing.storyPoints),
+      assigneeId:
+        input.assigneeId === null ? undefined : (input.assigneeId ?? existing.assigneeId),
       updatedAt: new Date().toISOString(),
     };
     this.tasks.set(id, updated);

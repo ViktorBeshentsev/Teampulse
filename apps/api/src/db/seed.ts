@@ -65,20 +65,53 @@ async function seed() {
     ]);
   }
 
+  // runMigrations() seeds a "Default" workspace (key "DEF") + "Main" board +
+  // four columns (Todo/In Progress/Review/Done) the first time it runs on a
+  // fresh database — reuse that instead of seeding a second workspace here.
+  const { rows: workspaceRows } = await pool.query<{ id: string; next_ticket_number: number }>(
+    "SELECT id, next_ticket_number FROM workspaces WHERE key = 'DEF'",
+  );
+  const workspace = workspaceRows[0];
+  if (!workspace) {
+    throw new Error("Default workspace missing — runMigrations() should have seeded it");
+  }
+  const { rows: columnRows } = await pool.query<{ id: string }>(
+    `SELECT bc.id FROM board_columns bc
+     JOIN boards b ON b.id = bc.board_id
+     WHERE b.workspace_id = $1
+     ORDER BY bc.position ASC`,
+    [workspace.id],
+  );
+
   const dayMs = 24 * 60 * 60 * 1000;
+  let ticketNumber = workspace.next_ticket_number;
 
   for (let i = 0; i < TASK_TITLES.length; i++) {
     const id = crypto.randomUUID();
     const title = TASK_TITLES[i];
     const status = TASK_STATUSES[i % TASK_STATUSES.length];
+    const columnId = columnRows[i % TASK_STATUSES.length].id;
     const priority = TASK_PRIORITIES[i % TASK_PRIORITIES.length];
     const assigneeId = i % 7 === 6 ? null : userIds[i % userIds.length];
     const createdAt = new Date(Date.now() - (TASK_TITLES.length - i) * dayMs);
+    const key = `DEF-${ticketNumber}`;
+    ticketNumber += 1;
 
     await pool.query(
-      `INSERT INTO tasks (id, title, description, status, priority, assignee_id, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
-      [id, title, `Details for "${title}"`, status, priority, assigneeId, createdAt],
+      `INSERT INTO tasks (id, title, description, status, priority, assignee_id, workspace_id, column_id, key, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)`,
+      [
+        id,
+        title,
+        `Details for "${title}"`,
+        status,
+        priority,
+        assigneeId,
+        workspace.id,
+        columnId,
+        key,
+        createdAt,
+      ],
     );
     await pool.query(
       `INSERT INTO task_events (task_id, event_type, payload, created_at) VALUES ($1, 'created', $2, $3)`,
@@ -96,8 +129,13 @@ async function seed() {
     }
   }
 
+  await pool.query("UPDATE workspaces SET next_ticket_number = $1 WHERE id = $2", [
+    ticketNumber,
+    workspace.id,
+  ]);
+
   console.log(
-    `Seeded ${USERS.length} users and ${TASK_TITLES.length} tasks. Demo accounts can log in with password "${DEMO_PASSWORD}".`,
+    `Seeded ${USERS.length} users and ${TASK_TITLES.length} tasks in the Default workspace (key "DEF"). Demo accounts can log in with password "${DEMO_PASSWORD}".`,
   );
   await pool.end();
 }

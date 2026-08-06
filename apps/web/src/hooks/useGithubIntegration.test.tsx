@@ -23,7 +23,9 @@ describe("useCreateGithubIssue", () => {
     vi.mocked(api.createGithubIssue).mockResolvedValue({
       id: "1",
       title: "Task",
-      status: "todo",
+      workspaceId: "ws-1",
+      columnId: "col-1",
+      key: "TP-1",
       priority: "medium",
       githubIssueNumber: 42,
       createdAt: "",

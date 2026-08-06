@@ -17,8 +17,8 @@ function createWrapper() {
 }
 
 const sampleTasks: Task[] = [
-  { id: "1", title: "Task one", status: "todo", priority: "medium", createdAt: "", updatedAt: "" },
-  { id: "2", title: "Task two", status: "in_progress", priority: "high", createdAt: "", updatedAt: "" },
+  { id: "1", title: "Task one", workspaceId: "ws-1", columnId: "col-1", key: "TP-1", priority: "medium", createdAt: "", updatedAt: "" },
+  { id: "2", title: "Task two", workspaceId: "ws-1", columnId: "col-2", key: "TP-2", priority: "high", createdAt: "", updatedAt: "" },
 ];
 
 describe("useTasks", () => {
@@ -38,12 +38,12 @@ describe("useTasks", () => {
     expect(api.listTasks).toHaveBeenCalledWith(undefined, undefined);
   });
 
-  it("passes the status filter through to listTasks", async () => {
+  it("passes the boardId filter through to listTasks", async () => {
     vi.mocked(api.listTasks).mockResolvedValue([]);
 
-    renderHook(() => useTasks("done"), { wrapper: createWrapper().Wrapper });
+    renderHook(() => useTasks("board-1"), { wrapper: createWrapper().Wrapper });
 
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("done", undefined));
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("board-1", undefined));
   });
 
   it("passes the priority filter through to listTasks", async () => {
@@ -58,7 +58,9 @@ describe("useTasks", () => {
     vi.mocked(api.createTask).mockResolvedValue({
       id: "1",
       title: "New",
-      status: "todo",
+      workspaceId: "ws-1",
+      columnId: "col-1",
+      key: "TP-1",
       priority: "medium",
       createdAt: "",
       updatedAt: "",
@@ -67,17 +69,19 @@ describe("useTasks", () => {
     const { result } = renderHook(() => useCreateTask(), { wrapper: createWrapper().Wrapper });
 
     await act(async () => {
-      await result.current.mutateAsync({ title: "New" });
+      await result.current.mutateAsync({ title: "New", columnId: "col-1" });
     });
 
-    expect(api.createTask).toHaveBeenCalledWith({ title: "New" });
+    expect(api.createTask).toHaveBeenCalledWith({ title: "New", columnId: "col-1" });
   });
 
   it("invalidates tasks on a successful update", async () => {
     vi.mocked(api.updateTask).mockResolvedValue({
       id: "1",
       title: "New",
-      status: "done",
+      workspaceId: "ws-1",
+      columnId: "col-2",
+      key: "TP-1",
       priority: "medium",
       createdAt: "",
       updatedAt: "",
@@ -86,10 +90,10 @@ describe("useTasks", () => {
     const { result } = renderHook(() => useUpdateTask(), { wrapper: createWrapper().Wrapper });
 
     await act(async () => {
-      await result.current.mutateAsync({ id: "1", input: { status: "done" } });
+      await result.current.mutateAsync({ id: "1", input: { columnId: "col-2" } });
     });
 
-    expect(api.updateTask).toHaveBeenCalledWith("1", { status: "done" });
+    expect(api.updateTask).toHaveBeenCalledWith("1", { columnId: "col-2" });
   });
 
   it("invalidates tasks on a successful delete", async () => {
@@ -118,15 +122,41 @@ describe("useTasks", () => {
     const { result } = renderHook(() => useUpdateTask(), { wrapper: Wrapper });
 
     act(() => {
-      result.current.mutate({ id: "1", input: { status: "done" } });
+      result.current.mutate({ id: "1", input: { columnId: "col-2" } });
     });
 
     await waitFor(() => {
       const cached = queryClient.getQueryData<Task[]>(["tasks", "all", "all"]);
-      expect(cached?.find((t) => t.id === "1")?.status).toBe("done");
+      expect(cached?.find((t) => t.id === "1")?.columnId).toBe("col-2");
     });
 
-    resolveUpdate({ ...sampleTasks[0], status: "done" });
+    resolveUpdate({ ...sampleTasks[0], columnId: "col-2" });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  });
+
+  it("optimistically clears story points when patched with an explicit null", async () => {
+    let resolveUpdate!: (task: Task) => void;
+    vi.mocked(api.updateTask).mockReturnValue(
+      new Promise((resolve) => {
+        resolveUpdate = resolve;
+      }),
+    );
+
+    const { Wrapper, queryClient } = createWrapper();
+    queryClient.setQueryData(["tasks", "all", "all"], [{ ...sampleTasks[0], storyPoints: 5 }, sampleTasks[1]]);
+
+    const { result } = renderHook(() => useUpdateTask(), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.mutate({ id: "1", input: { storyPoints: null } });
+    });
+
+    await waitFor(() => {
+      const cached = queryClient.getQueryData<Task[]>(["tasks", "all", "all"]);
+      expect(cached?.find((t) => t.id === "1")?.storyPoints).toBeUndefined();
+    });
+
+    resolveUpdate({ ...sampleTasks[0], storyPoints: undefined });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
   });
 
@@ -144,12 +174,12 @@ describe("useTasks", () => {
     const { result } = renderHook(() => useUpdateTask(), { wrapper: Wrapper });
 
     act(() => {
-      result.current.mutate({ id: "1", input: { status: "done" } });
+      result.current.mutate({ id: "1", input: { columnId: "col-2" } });
     });
 
     await waitFor(() => {
       const cached = queryClient.getQueryData<Task[]>(["tasks", "all", "all"]);
-      expect(cached?.find((t) => t.id === "1")?.status).toBe("done");
+      expect(cached?.find((t) => t.id === "1")?.columnId).toBe("col-2");
     });
 
     rejectUpdate(new Error("network error"));

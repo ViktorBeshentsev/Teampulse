@@ -58,6 +58,59 @@ export const SCHEMA_SQL = `
 
   CREATE INDEX IF NOT EXISTS note_events_note_id_idx ON note_events (note_id);
   CREATE INDEX IF NOT EXISTS note_events_created_at_idx ON note_events (created_at);
+
+  -- Workspaces/boards/board_columns: Jira-style project structure, owned by
+  -- apps/api (which also seeds a Default workspace/Main board and backfills
+  -- pre-existing tasks — see apps/api/src/db/schema.ts). This package only
+  -- needs the DDL mirrored so it can safely be the first process to connect;
+  -- its own queries (workload.ts/stale-tasks.ts) keep reading the legacy
+  -- tasks.status column and don't touch these new tables.
+  CREATE TABLE IF NOT EXISTS workspaces (
+    id UUID PRIMARY KEY,
+    name TEXT NOT NULL,
+    key TEXT NOT NULL UNIQUE,
+    next_ticket_number INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE TABLE IF NOT EXISTS boards (
+    id UUID PRIMARY KEY,
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  ALTER TABLE boards ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'kanban';
+
+  CREATE INDEX IF NOT EXISTS boards_workspace_id_idx ON boards (workspace_id);
+
+  CREATE TABLE IF NOT EXISTS board_columns (
+    id UUID PRIMARY KEY,
+    board_id UUID NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE INDEX IF NOT EXISTS board_columns_board_id_idx ON board_columns (board_id);
+
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS column_id UUID REFERENCES board_columns(id);
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS key TEXT;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS story_points INTEGER;
+
+  CREATE INDEX IF NOT EXISTS tasks_workspace_id_idx ON tasks (workspace_id);
+  CREATE INDEX IF NOT EXISTS tasks_column_id_idx ON tasks (column_id);
+
+  ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_workspace_id_fkey;
+  ALTER TABLE tasks ADD CONSTRAINT tasks_workspace_id_fkey
+    FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE;
+  ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_column_id_fkey;
+  ALTER TABLE tasks ADD CONSTRAINT tasks_column_id_fkey
+    FOREIGN KEY (column_id) REFERENCES board_columns(id) ON DELETE CASCADE;
 `;
 
 export async function runMigrations(pool: pg.Pool): Promise<void> {

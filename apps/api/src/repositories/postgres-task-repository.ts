@@ -1,15 +1,10 @@
 import type pg from "pg";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type {
-  CreateTaskInput,
-  Task,
-  TaskPriority,
-  TaskStatus,
-  UpdateTaskInput,
-} from "@teampulse/shared";
-import { taskEventsTable, tasksTable } from "../db/drizzle-schema.js";
-import type { TaskRepository } from "./task-repository.js";
+import { TASK_STATUSES } from "@teampulse/shared";
+import type { StoryPoints, Task, TaskPriority, UpdateTaskInput } from "@teampulse/shared";
+import { boardColumnsTable, taskEventsTable, tasksTable } from "../db/drizzle-schema.js";
+import type { CreateTaskRepositoryInput, TaskListFilters, TaskRepository } from "./task-repository.js";
 
 type TaskRow = typeof tasksTable.$inferSelect;
 
@@ -19,13 +14,30 @@ function mapRow(row: TaskRow): Task {
     title: row.title,
     description: row.description ?? undefined,
     assigneeId: row.assigneeId ?? undefined,
-    status: row.status as TaskStatus,
+    // Non-null: every row is either created through create() (which always
+    // supplies both) or backfilled by the startup migration (see db/schema.ts).
+    workspaceId: row.workspaceId as string,
+    columnId: row.columnId as string,
+    key: row.key as string,
     priority: row.priority as TaskPriority,
+    // Cast: the column only ever receives a value that already passed
+    // storyPointsSchema at the Zod layer, so any stored value is one of the
+    // Fibonacci literals.
+    storyPoints: (row.storyPoints ?? undefined) as StoryPoints | undefined,
     githubIssueNumber: row.githubIssueNumber ?? undefined,
     githubIssueUrl: row.githubIssueUrl ?? undefined,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+// Best-effort mirror of a column's position into the legacy `status` enum,
+// written only so tools/mcp-teampulse's workload/stale-task queries (which
+// still group by tasks.status) keep returning meaningful data. Not exposed
+// through the public Task type or this repository's own read paths.
+function legacyStatusForPosition(position: number): (typeof TASK_STATUSES)[number] {
+  const clamped = Math.min(Math.max(position, 0), TASK_STATUSES.length - 1);
+  return TASK_STATUSES[clamped];
 }
 
 export class PostgresTaskRepository implements TaskRepository {
@@ -35,10 +47,12 @@ export class PostgresTaskRepository implements TaskRepository {
     this.db = drizzle(pool);
   }
 
-  async list(status?: TaskStatus, priority?: TaskPriority): Promise<Task[]> {
+  async list(filters: TaskListFilters = {}): Promise<Task[]> {
     const conditions = [];
-    if (status) conditions.push(eq(tasksTable.status, status));
-    if (priority) conditions.push(eq(tasksTable.priority, priority));
+    if (filters.workspaceId) conditions.push(eq(tasksTable.workspaceId, filters.workspaceId));
+    if (filters.columnId) conditions.push(eq(tasksTable.columnId, filters.columnId));
+    if (filters.columnIds) conditions.push(inArray(tasksTable.columnId, filters.columnIds));
+    if (filters.priority) conditions.push(eq(tasksTable.priority, filters.priority));
 
     const rows = await this.db
       .select()
@@ -53,8 +67,14 @@ export class PostgresTaskRepository implements TaskRepository {
     return row ? mapRow(row) : undefined;
   }
 
-  async create(input: CreateTaskInput): Promise<Task> {
+  async create(input: CreateTaskRepositoryInput): Promise<Task> {
     return this.db.transaction(async (tx) => {
+      const [column] = await tx
+        .select({ position: boardColumnsTable.position })
+        .from(boardColumnsTable)
+        .where(eq(boardColumnsTable.id, input.columnId));
+      const status = legacyStatusForPosition(column?.position ?? 0);
+
       const now = new Date();
       const [row] = await tx
         .insert(tasksTable)
@@ -63,8 +83,12 @@ export class PostgresTaskRepository implements TaskRepository {
           title: input.title,
           description: input.description ?? null,
           assigneeId: input.assigneeId ?? null,
-          status: input.status ?? "todo",
+          workspaceId: input.workspaceId,
+          columnId: input.columnId,
+          key: input.key,
           priority: input.priority ?? "medium",
+          storyPoints: input.storyPoints ?? null,
+          status,
           createdAt: now,
           updatedAt: now,
         })
@@ -82,14 +106,25 @@ export class PostgresTaskRepository implements TaskRepository {
 
   async update(id: string, input: UpdateTaskInput): Promise<Task | undefined> {
     return this.db.transaction(async (tx) => {
+      let status: (typeof TASK_STATUSES)[number] | undefined;
+      if (input.columnId !== undefined) {
+        const [column] = await tx
+          .select({ position: boardColumnsTable.position })
+          .from(boardColumnsTable)
+          .where(eq(boardColumnsTable.id, input.columnId));
+        status = legacyStatusForPosition(column?.position ?? 0);
+      }
+
       const [row] = await tx
         .update(tasksTable)
         .set({
           ...(input.title !== undefined && { title: input.title }),
           ...(input.description !== undefined && { description: input.description }),
           ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
-          ...(input.status !== undefined && { status: input.status }),
+          ...(input.columnId !== undefined && { columnId: input.columnId }),
           ...(input.priority !== undefined && { priority: input.priority }),
+          ...(input.storyPoints !== undefined && { storyPoints: input.storyPoints }),
+          ...(status !== undefined && { status }),
           updatedAt: new Date(),
         })
         .where(eq(tasksTable.id, id))

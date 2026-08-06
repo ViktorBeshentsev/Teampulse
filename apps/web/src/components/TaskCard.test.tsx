@@ -2,13 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useUpdateTask } from "../hooks/useTasks";
 import { useCreateGithubIssue, usePrStatus } from "../hooks/useGithubIntegration";
 import TaskCard from "./TaskCard";
-
-vi.mock("../hooks/useTasks", () => ({
-  useUpdateTask: vi.fn(),
-}));
 
 vi.mock("../hooks/useGithubIntegration", () => ({
   useCreateGithubIssue: vi.fn(),
@@ -18,20 +13,19 @@ vi.mock("../hooks/useGithubIntegration", () => ({
 const baseTask: Task = {
   id: "1",
   title: "Write docs",
-  status: "todo",
+  workspaceId: "ws-1",
+  columnId: "col-1",
+  key: "TP-1",
   priority: "medium",
   createdAt: "",
   updatedAt: "",
 };
 
 describe("TaskCard", () => {
-  const updateMutate = vi.fn();
   const onOpen = vi.fn();
 
   beforeEach(() => {
-    updateMutate.mockReset();
     onOpen.mockReset();
-    vi.mocked(useUpdateTask).mockReturnValue({ mutate: updateMutate } as ReturnType<typeof useUpdateTask>);
     vi.mocked(useCreateGithubIssue).mockReturnValue({
       mutate: vi.fn(),
       isPending: false,
@@ -39,11 +33,24 @@ describe("TaskCard", () => {
     vi.mocked(usePrStatus).mockReturnValue({ data: undefined } as ReturnType<typeof usePrStatus>);
   });
 
-  it("renders the task title and priority", () => {
+  it("renders the task key, title, and priority", () => {
     render(<TaskCard task={baseTask} onOpen={onOpen} />);
 
+    expect(screen.getByText("TP-1")).toBeInTheDocument();
     expect(screen.getByText("Write docs")).toBeInTheDocument();
     expect(screen.getByText("medium")).toBeInTheDocument();
+  });
+
+  it("renders a story points badge when set", () => {
+    render(<TaskCard task={{ ...baseTask, storyPoints: 5 }} onOpen={onOpen} />);
+
+    expect(screen.getByText("5 pts")).toBeInTheDocument();
+  });
+
+  it("renders no story points badge when unset", () => {
+    render(<TaskCard task={baseTask} onOpen={onOpen} />);
+
+    expect(screen.queryByText(/pts$/)).not.toBeInTheDocument();
   });
 
   it("renders the assignee initials when a name is given", () => {
@@ -65,16 +72,6 @@ describe("TaskCard", () => {
     await user.click(screen.getByText("Write docs"));
 
     expect(onOpen).toHaveBeenCalledTimes(1);
-  });
-
-  it("updates status via the select without triggering onOpen", async () => {
-    const user = userEvent.setup();
-    render(<TaskCard task={baseTask} onOpen={onOpen} />);
-
-    await user.selectOptions(screen.getByLabelText("Status"), "done");
-
-    expect(updateMutate).toHaveBeenCalledWith({ id: "1", input: { status: "done" } });
-    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("renders a drag handle separate from the card body", () => {

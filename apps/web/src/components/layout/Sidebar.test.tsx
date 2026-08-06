@@ -1,17 +1,135 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as boardsApi from "../../api/boards";
+import * as workspacesApi from "../../api/workspaces";
 import Sidebar from "./Sidebar";
 
-describe("Sidebar", () => {
-  it("renders the Board nav item", () => {
-    render(<Sidebar />);
+vi.mock("../../api/workspaces");
+vi.mock("../../api/boards");
 
-    expect(screen.getByRole("link", { name: "Board" })).toBeInTheDocument();
+function RouteMarker() {
+  const { workspaceId } = useParams<{ workspaceId?: string }>();
+  return <div data-testid="route-marker">{workspaceId ?? "home"}</div>;
+}
+
+function renderSidebar(initialPath = "/w/ws-1/b/board-1") {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <Routes>
+          <Route
+            path="/w/:workspaceId/b/:boardId"
+            element={
+              <>
+                <Sidebar />
+                <RouteMarker />
+              </>
+            }
+          />
+          <Route
+            path="/"
+            element={
+              <>
+                <Sidebar />
+                <RouteMarker />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("Sidebar", () => {
+  beforeEach(() => {
+    vi.mocked(workspacesApi.listWorkspaces).mockReset();
+    vi.mocked(workspacesApi.deleteWorkspace).mockReset();
+    vi.mocked(boardsApi.listBoards).mockReset();
+    vi.mocked(workspacesApi.listWorkspaces).mockResolvedValue([
+      { id: "ws-1", name: "Acme Corp", key: "AC", createdAt: "", updatedAt: "" },
+    ]);
+    vi.mocked(workspacesApi.deleteWorkspace).mockResolvedValue(undefined);
+    vi.mocked(boardsApi.listBoards).mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("renders the app name", () => {
-    render(<Sidebar />);
+    renderSidebar();
 
     expect(screen.getByText("TeamPulse")).toBeInTheDocument();
+  });
+
+  it("lists workspaces from useWorkspaces", async () => {
+    renderSidebar();
+
+    expect(await screen.findByRole("button", { name: "Acme Corp" })).toBeInTheDocument();
+  });
+
+  it("opens the create workspace modal", async () => {
+    const user = userEvent.setup();
+    renderSidebar();
+
+    await user.click(screen.getByRole("button", { name: "New workspace" }));
+
+    expect(screen.getByRole("heading", { name: "New workspace" })).toBeInTheDocument();
+  });
+
+  it("deletes a workspace after the user confirms", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderSidebar();
+    await screen.findByRole("button", { name: "Acme Corp" });
+
+    await user.click(screen.getByRole("button", { name: 'Delete workspace "Acme Corp"' }));
+
+    expect(workspacesApi.deleteWorkspace).toHaveBeenCalledWith("ws-1");
+  });
+
+  it("does not delete when the user cancels the confirmation", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderSidebar();
+    await screen.findByRole("button", { name: "Acme Corp" });
+
+    await user.click(screen.getByRole("button", { name: 'Delete workspace "Acme Corp"' }));
+
+    expect(workspacesApi.deleteWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("navigates to another workspace's first board after deleting the active one", async () => {
+    vi.mocked(workspacesApi.listWorkspaces).mockResolvedValue([
+      { id: "ws-1", name: "Acme Corp", key: "AC", createdAt: "", updatedAt: "" },
+      { id: "ws-2", name: "Beta Inc", key: "BI", createdAt: "", updatedAt: "" },
+    ]);
+    vi.mocked(boardsApi.listBoards).mockResolvedValue([
+      { id: "board-9", workspaceId: "ws-2", name: "Main", type: "kanban", position: 0, createdAt: "", updatedAt: "" },
+    ]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderSidebar();
+    await screen.findByRole("button", { name: "Acme Corp" });
+
+    await user.click(screen.getByRole("button", { name: 'Delete workspace "Acme Corp"' }));
+
+    expect(await screen.findByTestId("route-marker")).toHaveTextContent("ws-2");
+  });
+
+  it("navigates home after deleting the only workspace", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderSidebar();
+    await screen.findByRole("button", { name: "Acme Corp" });
+
+    await user.click(screen.getByRole("button", { name: 'Delete workspace "Acme Corp"' }));
+
+    expect(await screen.findByTestId("route-marker")).toHaveTextContent("home");
   });
 });

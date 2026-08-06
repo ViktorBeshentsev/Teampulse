@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateTaskInput, Task, TaskPriority, TaskStatus, UpdateTaskInput } from "@teampulse/shared";
+import type { CreateTaskInput, Task, TaskPriority, UpdateTaskInput } from "@teampulse/shared";
 import { createTask, deleteTask, listTasks, updateTask } from "../api/tasks";
 
-const tasksKey = (status?: TaskStatus, priority?: TaskPriority) =>
-  ["tasks", status ?? "all", priority ?? "all"] as const;
+const tasksKey = (boardId?: string, priority?: TaskPriority) =>
+  ["tasks", boardId ?? "all", priority ?? "all"] as const;
 
-export function useTasks(status?: TaskStatus, priority?: TaskPriority) {
+export function useTasks(boardId?: string, priority?: TaskPriority) {
   return useQuery({
-    queryKey: tasksKey(status, priority),
-    queryFn: () => listTasks(status, priority),
+    queryKey: tasksKey(boardId, priority),
+    queryFn: () => listTasks(boardId, priority),
   });
 }
 
@@ -30,7 +30,19 @@ export function useUpdateTask() {
       await queryClient.cancelQueries({ queryKey: ["tasks"] });
       const previous = queryClient.getQueriesData<Task[]>({ queryKey: ["tasks"] });
       queryClient.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
-        old?.map((t) => (t.id === id ? { ...t, ...input } : t)),
+        old?.map((t) => {
+          if (t.id !== id) return t;
+          // input.storyPoints/assigneeId: undefined means "not part of this
+          // patch" (keep t's value via spread); explicit null means "clear
+          // it" — normalize to undefined so the optimistic Task stays
+          // type-correct.
+          return {
+            ...t,
+            ...input,
+            storyPoints: input.storyPoints === null ? undefined : (input.storyPoints ?? t.storyPoints),
+            assigneeId: input.assigneeId === null ? undefined : (input.assigneeId ?? t.assigneeId),
+          };
+        }),
       );
       return { previous };
     },

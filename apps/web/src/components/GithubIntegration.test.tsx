@@ -13,7 +13,9 @@ vi.mock("../hooks/useGithubIntegration", () => ({
 const baseTask: Task = {
   id: "1",
   title: "Write docs",
-  status: "todo",
+  workspaceId: "ws-1",
+  columnId: "col-1",
+  key: "TP-1",
   priority: "medium",
   createdAt: "",
   updatedAt: "",

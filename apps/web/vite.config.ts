@@ -11,6 +11,9 @@ export default defineConfig({
       "/users": "http://localhost:3001",
       "/notes": "http://localhost:3001",
       "/auth": "http://localhost:3001",
+      "/workspaces": "http://localhost:3001",
+      "/boards": "http://localhost:3001",
+      "/board-columns": "http://localhost:3001",
     },
   },
   test: {

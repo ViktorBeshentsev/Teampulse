@@ -1,6 +1,6 @@
 # TeamPulse
 
-An internal dashboard for an engineering team: a single place to see tasks, the notes attached to them, team activity in numbers, and the link to GitHub. Today it's a Jira-style Kanban board — register or log in, create tasks, move them across status columns, filter by priority, and comment on a task from its detail panel. See [`.claude/docs/product-spec.md`](.claude/docs/product-spec.md) for the full product vision and what's built vs. planned.
+An internal dashboard for an engineering team: a single place to see tasks, the notes attached to them, team activity in numbers, and the link to GitHub. Today it's a Jira-style tool — register or log in, switch between workspaces (each with its own short ticket-key prefix, e.g. `TP-1`) and boards, move tasks across a board's user-configurable columns, filter/search/sort, estimate with story points, and comment on a task from its detail panel. See [`.claude/docs/product-spec.md`](.claude/docs/product-spec.md) for the full product vision and what's built vs. planned.
 
 Real accounts, real login: registration and email+password sign-in are required to create, edit, or delete anything (reads stay open). See [`.claude/docs/api.md`](.claude/docs/api.md)'s Auth section for how sessions work.
 
@@ -29,7 +29,7 @@ pnpm install
 pnpm dev
 ```
 
-This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health`, `/tasks`, `/users`, `/notes`, and `/auth` to the API, so the app just fetches same-origin paths. Visiting the app redirects you to `/login`; use "Register" to create an account (password ≥ 8 characters), or log in with a seeded demo account after running the seed script below.
+This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health`, `/tasks`, `/users`, `/notes`, `/auth`, `/workspaces`, `/boards`, and `/board-columns` to the API, so the app just fetches same-origin paths. Visiting the app redirects you to `/login`; use "Register" to create an account (password ≥ 8 characters), or log in with a seeded demo account after running the seed script below.
 
 To populate the database with demo data (5 users, ~30 tasks with varied statuses/priorities/assignees, and matching `task_events`):
 
@@ -70,7 +70,7 @@ pnpm --filter @teampulse/web test   # or @teampulse/api / @teampulse/shared
 
 - [`apps/web`](.claude/docs/web.md) — the Kanban board UI: routing/auth pages, components, hooks, and data-fetching layer
 - [`apps/api`](.claude/docs/api.md) — REST API: routes, auth, validation, Postgres-backed repositories
-- [`packages/shared`](.claude/docs/shared.md) — `Task`/`TaskStatus` types and Zod schemas both apps build on
+- [`packages/shared`](.claude/docs/shared.md) — `Task`/`Workspace`/`Board`/`BoardColumn` types and Zod schemas both apps build on
 - [`tools/mcp-teampulse`](.claude/docs/mcp-teampulse.md) — MCP server exposing team-workload and stale-task queries
 
 Each linked doc has the detailed module/route/component breakdown.

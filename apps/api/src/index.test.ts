@@ -24,40 +24,46 @@ vi.mock("./github/client.js", () => ({
   RestGithubClient: FakeRestGithubClient,
 }));
 
-const taskRepoInstances: { pool: unknown }[] = [];
-class FakeTaskRepository {
-  pool: unknown;
-  constructor(pool: unknown) {
-    this.pool = pool;
-    taskRepoInstances.push(this);
+function makeRepoFake() {
+  const instances: { pool: unknown }[] = [];
+  class FakeRepository {
+    pool: unknown;
+    constructor(pool: unknown) {
+      this.pool = pool;
+      instances.push(this);
+    }
   }
+  return { instances, FakeRepository };
 }
+
+const taskRepo = makeRepoFake();
 vi.mock("./repositories/postgres-task-repository.js", () => ({
-  PostgresTaskRepository: FakeTaskRepository,
+  PostgresTaskRepository: taskRepo.FakeRepository,
 }));
 
-const userRepoInstances: { pool: unknown }[] = [];
-class FakeUserRepository {
-  pool: unknown;
-  constructor(pool: unknown) {
-    this.pool = pool;
-    userRepoInstances.push(this);
-  }
-}
+const userRepo = makeRepoFake();
 vi.mock("./repositories/postgres-user-repository.js", () => ({
-  PostgresUserRepository: FakeUserRepository,
+  PostgresUserRepository: userRepo.FakeRepository,
 }));
 
-const noteRepoInstances: { pool: unknown }[] = [];
-class FakeNoteRepository {
-  pool: unknown;
-  constructor(pool: unknown) {
-    this.pool = pool;
-    noteRepoInstances.push(this);
-  }
-}
+const noteRepo = makeRepoFake();
 vi.mock("./repositories/postgres-note-repository.js", () => ({
-  PostgresNoteRepository: FakeNoteRepository,
+  PostgresNoteRepository: noteRepo.FakeRepository,
+}));
+
+const workspaceRepo = makeRepoFake();
+vi.mock("./repositories/postgres-workspace-repository.js", () => ({
+  PostgresWorkspaceRepository: workspaceRepo.FakeRepository,
+}));
+
+const boardRepo = makeRepoFake();
+vi.mock("./repositories/postgres-board-repository.js", () => ({
+  PostgresBoardRepository: boardRepo.FakeRepository,
+}));
+
+const boardColumnRepo = makeRepoFake();
+vi.mock("./repositories/postgres-board-column-repository.js", () => ({
+  PostgresBoardColumnRepository: boardColumnRepo.FakeRepository,
 }));
 
 const taskRoutesMock = vi.fn().mockResolvedValue(undefined);
@@ -65,12 +71,18 @@ const userRoutesMock = vi.fn().mockResolvedValue(undefined);
 const githubRoutesMock = vi.fn().mockResolvedValue(undefined);
 const noteRoutesMock = vi.fn().mockResolvedValue(undefined);
 const authRoutesMock = vi.fn().mockResolvedValue(undefined);
+const workspaceRoutesMock = vi.fn().mockResolvedValue(undefined);
+const boardRoutesMock = vi.fn().mockResolvedValue(undefined);
+const boardColumnRoutesMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("./routes/tasks.js", () => ({ taskRoutes: taskRoutesMock }));
 vi.mock("./routes/users.js", () => ({ userRoutes: userRoutesMock }));
 vi.mock("./routes/github.js", () => ({ githubRoutes: githubRoutesMock }));
 vi.mock("./routes/notes.js", () => ({ noteRoutes: noteRoutesMock }));
 vi.mock("./routes/auth.js", () => ({ authRoutes: authRoutesMock }));
+vi.mock("./routes/workspaces.js", () => ({ workspaceRoutes: workspaceRoutesMock }));
+vi.mock("./routes/boards.js", () => ({ boardRoutes: boardRoutesMock }));
+vi.mock("./routes/board-columns.js", () => ({ boardColumnRoutes: boardColumnRoutesMock }));
 
 const fakeCookiePlugin = { name: "fake-cookie-plugin" };
 vi.mock("@fastify/cookie", () => ({ default: fakeCookiePlugin }));
@@ -118,12 +130,10 @@ describe("index (server wiring)", () => {
   });
 
   it("constructs each repository with the shared pool", () => {
-    expect(taskRepoInstances).toHaveLength(1);
-    expect(taskRepoInstances[0].pool).toBe(poolMock);
-    expect(userRepoInstances).toHaveLength(1);
-    expect(userRepoInstances[0].pool).toBe(poolMock);
-    expect(noteRepoInstances).toHaveLength(1);
-    expect(noteRepoInstances[0].pool).toBe(poolMock);
+    for (const repo of [taskRepo, userRepo, noteRepo, workspaceRepo, boardRepo, boardColumnRepo]) {
+      expect(repo.instances).toHaveLength(1);
+      expect(repo.instances[0].pool).toBe(poolMock);
+    }
   });
 
   it("builds a GitHub client from loadGithubConfig", () => {
@@ -152,11 +162,29 @@ describe("index (server wiring)", () => {
 
   it("registers task/user/github/note/auth routes with the app and matching repository", () => {
     const app = fastifyAppInstances[0];
-    expect(taskRoutesMock).toHaveBeenCalledWith(app, taskRepoInstances[0]);
-    expect(userRoutesMock).toHaveBeenCalledWith(app, userRepoInstances[0]);
-    expect(githubRoutesMock).toHaveBeenCalledWith(app, taskRepoInstances[0], expect.any(FakeRestGithubClient));
-    expect(noteRoutesMock).toHaveBeenCalledWith(app, noteRepoInstances[0]);
-    expect(authRoutesMock).toHaveBeenCalledWith(app, userRepoInstances[0]);
+    expect(taskRoutesMock).toHaveBeenCalledWith(app, {
+      taskRepository: taskRepo.instances[0],
+      boardColumnRepository: boardColumnRepo.instances[0],
+      boardRepository: boardRepo.instances[0],
+      workspaceRepository: workspaceRepo.instances[0],
+    });
+    expect(userRoutesMock).toHaveBeenCalledWith(app, userRepo.instances[0]);
+    expect(githubRoutesMock).toHaveBeenCalledWith(app, taskRepo.instances[0], expect.any(FakeRestGithubClient));
+    expect(noteRoutesMock).toHaveBeenCalledWith(app, noteRepo.instances[0]);
+    expect(authRoutesMock).toHaveBeenCalledWith(app, userRepo.instances[0]);
+  });
+
+  it("registers workspace/board/board-column routes with the app and matching repositories", () => {
+    const app = fastifyAppInstances[0];
+    expect(workspaceRoutesMock).toHaveBeenCalledWith(
+      app,
+      workspaceRepo.instances[0],
+      taskRepo.instances[0],
+      boardRepo.instances[0],
+      boardColumnRepo.instances[0],
+    );
+    expect(boardRoutesMock).toHaveBeenCalledWith(app, boardRepo.instances[0], boardColumnRepo.instances[0]);
+    expect(boardColumnRoutesMock).toHaveBeenCalledWith(app, boardColumnRepo.instances[0], taskRepo.instances[0]);
   });
 
   it("listens on port 3001 on all interfaces", () => {

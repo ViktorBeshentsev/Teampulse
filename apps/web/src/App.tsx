@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./components/layout/AppShell";
 import TopBarUserMenu from "./components/layout/TopBarUserMenu";
 import BoardPage from "./pages/BoardPage";
+import BoardRedirect from "./routes/BoardRedirect";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ProtectedRoute from "./routes/ProtectedRoute";
@@ -14,6 +15,14 @@ function App() {
       <Route element={<ProtectedRoute />}>
         <Route
           path="/"
+          element={
+            <AppShell rightSlot={<TopBarUserMenu />}>
+              <BoardRedirect />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/w/:workspaceId/b/:boardId"
           element={
             <AppShell rightSlot={<TopBarUserMenu />}>
               <BoardPage />

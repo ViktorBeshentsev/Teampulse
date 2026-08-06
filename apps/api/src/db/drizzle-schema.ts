@@ -11,13 +11,51 @@ export const usersTable = pgTable("users", {
   passwordHash: text("password_hash"),
 });
 
+export const workspacesTable = pgTable("workspaces", {
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull(),
+  key: text("key").notNull(),
+  nextTicketNumber: integer("next_ticket_number").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+});
+
+export const boardsTable = pgTable("boards", {
+  id: uuid("id").primaryKey(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspacesTable.id),
+  name: text("name").notNull(),
+  type: text("type").notNull(),
+  position: integer("position").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+});
+
+export const boardColumnsTable = pgTable("board_columns", {
+  id: uuid("id").primaryKey(),
+  boardId: uuid("board_id")
+    .notNull()
+    .references(() => boardsTable.id),
+  label: text("label").notNull(),
+  position: integer("position").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+
 export const tasksTable = pgTable("tasks", {
   id: uuid("id").primaryKey(),
   title: text("title").notNull(),
   description: text("description"),
+  // Legacy status column — kept populated as a best-effort mirror of each
+  // task's column position, for tools/mcp-teampulse's workload/stale-task
+  // queries. No longer part of the public Task shape (see PostgresTaskRepository).
   status: text("status").notNull(),
   priority: text("priority").notNull(),
   assigneeId: uuid("assignee_id").references(() => usersTable.id),
+  workspaceId: uuid("workspace_id").references(() => workspacesTable.id),
+  columnId: uuid("column_id").references(() => boardColumnsTable.id),
+  key: text("key"),
+  storyPoints: integer("story_points"),
   githubIssueNumber: integer("github_issue_number"),
   githubIssueUrl: text("github_issue_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
@@ -35,7 +73,9 @@ export const taskEventsTable = pgTable("task_events", {
 export const notesTable = pgTable("notes", {
   id: uuid("id").primaryKey(),
   taskId: uuid("task_id").references(() => tasksTable.id),
-  authorId: uuid("author_id").notNull().references(() => usersTable.id),
+  authorId: uuid("author_id")
+    .notNull()
+    .references(() => usersTable.id),
   body: text("body").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),

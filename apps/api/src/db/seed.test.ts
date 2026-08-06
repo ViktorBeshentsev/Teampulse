@@ -23,7 +23,16 @@ describe("seed", () => {
   });
 
   it("truncates, migrates, and seeds 5 users and 30 tasks with matching events", async () => {
-    queryMock.mockResolvedValue({ rows: [] });
+    const columnRows = [{ id: "col-0" }, { id: "col-1" }, { id: "col-2" }, { id: "col-3" }];
+    queryMock.mockImplementation(async (sql: unknown) => {
+      if (typeof sql === "string" && sql.includes("SELECT id, next_ticket_number FROM workspaces")) {
+        return { rows: [{ id: "workspace-id", next_ticket_number: 1 }] };
+      }
+      if (typeof sql === "string" && sql.includes("SELECT bc.id FROM board_columns")) {
+        return { rows: columnRows };
+      }
+      return { rows: [] };
+    });
     const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
 
     await import("./seed.js");
@@ -65,7 +74,7 @@ describe("seed", () => {
     }
 
     expect(consoleLogSpy).toHaveBeenCalledWith(
-      'Seeded 5 users and 30 tasks. Demo accounts can log in with password "password123".',
+      'Seeded 5 users and 30 tasks in the Default workspace (key "DEF"). Demo accounts can log in with password "password123".',
     );
     consoleLogSpy.mockRestore();
   });
