@@ -138,6 +138,26 @@ describe("task routes", () => {
     expect(getRes.json()).toEqual(created);
   });
 
+  it("returns the task for a valid key", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(ctx.app),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const created = createRes.json();
+
+    const getRes = await ctx.app.inject({ method: "GET", url: `/tasks/key/${created.key}` });
+
+    expect(getRes.statusCode).toBe(200);
+    expect(getRes.json()).toEqual(created);
+  });
+
+  it("returns 404 for a missing task key", async () => {
+    const res = await ctx.app.inject({ method: "GET", url: "/tasks/key/NOPE-1" });
+    expect(res.statusCode).toBe(404);
+  });
+
   it("rejects an invalid priority filter", async () => {
     const res = await ctx.app.inject({ method: "GET", url: "/tasks?priority=bogus" });
     expect(res.statusCode).toBe(400);
@@ -282,6 +302,7 @@ describe("task routes", () => {
     const failingRepository: TaskRepository = {
       list: async () => [],
       get: async () => undefined,
+      findByKey: async () => undefined,
       create: async () => {
         throw new Error("boom");
       },

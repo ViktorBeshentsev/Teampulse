@@ -5,6 +5,7 @@ import type { BoardColumn, StoryPoints, TaskPriority } from "@teampulse/shared";
 import { useCreateTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
+import MarkdownEditor from "./MarkdownEditor";
 import Modal from "./Modal";
 
 interface CreateTaskModalProps {
@@ -64,14 +65,11 @@ function CreateTaskModal({ columns, onClose }: CreateTaskModalProps) {
           required
         />
 
-        <label htmlFor="task-description" className="text-xs font-medium text-slate-600">
-          Description
-        </label>
-        <textarea
-          id="task-description"
-          className={`${inputClasses} min-h-16`}
+        <label className="text-xs font-medium text-slate-600">Description</label>
+        <MarkdownEditor
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
+          onChange={setDescription}
+          placeholder="Add a description"
         />
 
         <label htmlFor="task-assignee" className="text-xs font-medium text-slate-600">

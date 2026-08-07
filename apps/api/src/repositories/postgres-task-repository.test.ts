@@ -175,6 +175,14 @@ describe("PostgresTaskRepository", () => {
     expect(await repo.get("00000000-0000-0000-0000-000000000000")).toBeUndefined();
   });
 
+  it("gets a task by its key", async () => {
+    const key = nextKey();
+    const task = await repo.create({ title: "Write docs", columnId, workspaceId, key });
+
+    expect(await repo.findByKey(key)).toEqual(task);
+    expect(await repo.findByKey("NOPE-1")).toBeUndefined();
+  });
+
   it("updates a task's columnId, bumps updatedAt, and records an updated event", async () => {
     const task = await repo.create({ title: "Write docs", columnId, workspaceId, key: nextKey() });
 

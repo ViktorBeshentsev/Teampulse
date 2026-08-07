@@ -64,12 +64,12 @@ describe("BoardColumn", () => {
     expect(screen.getByTitle("Alice")).toBeInTheDocument();
   });
 
-  it("calls onOpenTask with the task id when a card is opened", async () => {
+  it("calls onOpenTask with the task key when a card is opened", async () => {
     const user = userEvent.setup();
     render(<BoardColumn column={todoColumn} tasks={[baseTask]} onOpenTask={onOpenTask} />);
 
     await user.click(screen.getByText("Write docs"));
 
-    expect(onOpenTask).toHaveBeenCalledWith("1");
+    expect(onOpenTask).toHaveBeenCalledWith("TP-1");
   });
 });

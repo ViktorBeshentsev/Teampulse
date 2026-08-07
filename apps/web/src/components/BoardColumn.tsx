@@ -7,7 +7,7 @@ import TaskCard from "./TaskCard";
 interface BoardColumnProps {
   column: BoardColumnType;
   tasks: Task[];
-  onOpenTask: (id: string) => void;
+  onOpenTask: (taskKey: string) => void;
 }
 
 function BoardColumn({ column, tasks, onOpenTask }: BoardColumnProps) {
@@ -39,7 +39,7 @@ function BoardColumn({ column, tasks, onOpenTask }: BoardColumnProps) {
             key={task.id}
             task={task}
             assigneeName={assigneeName(task.assigneeId)}
-            onOpen={() => onOpenTask(task.id)}
+            onOpen={() => onOpenTask(task.key)}
           />
         ))}
       </div>

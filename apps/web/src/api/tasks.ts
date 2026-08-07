@@ -19,6 +19,14 @@ export function listTasks(boardId?: string, priority?: TaskPriority): Promise<Ta
   return fetch(`/tasks${query}`).then((res) => parseResponse<Task[]>(res));
 }
 
+export function getTask(id: string): Promise<Task> {
+  return fetch(`/tasks/${id}`).then((res) => parseResponse<Task>(res));
+}
+
+export function getTaskByKey(key: string): Promise<Task> {
+  return fetch(`/tasks/key/${encodeURIComponent(key)}`).then((res) => parseResponse<Task>(res));
+}
+
 export function createTask(input: CreateTaskInput): Promise<Task> {
   return fetch("/tasks", {
     method: "POST",

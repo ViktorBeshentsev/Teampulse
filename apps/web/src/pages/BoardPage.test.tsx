@@ -1,16 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BoardPage from "./BoardPage";
 import * as api from "../api/tasks";
 import * as usersApi from "../api/users";
+import * as workspacesApi from "../api/workspaces";
 import * as boardsApi from "../api/boards";
 import * as boardColumnsApi from "../api/board-columns";
 
 vi.mock("../api/tasks");
 vi.mock("../api/users");
+vi.mock("../api/workspaces");
 vi.mock("../api/boards");
 vi.mock("../api/board-columns");
 
@@ -21,13 +23,22 @@ const COLUMNS = [
   { id: "col-done", boardId: "board-1", label: "Done", position: 3, createdAt: "" },
 ];
 
+function TaskRouteMarker() {
+  const { ticketKey } = useParams<{ ticketKey: string }>();
+  return <p>Task route: {ticketKey}</p>;
+}
+
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/w/ws-1/b/board-1"]}>
+      <MemoryRouter initialEntries={["/workspace/TP/board/Main"]}>
         <Routes>
-          <Route path="/w/:workspaceId/b/:boardId" element={<BoardPage />} />
+          <Route path="/workspace/:workspaceKey/board/:boardName" element={<BoardPage />} />
+          <Route
+            path="/workspace/:workspaceKey/board/:boardName/ticket/:ticketKey"
+            element={<TaskRouteMarker />}
+          />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -39,6 +50,9 @@ describe("BoardPage", () => {
     localStorage.clear();
     vi.mocked(api.listTasks).mockResolvedValue([]);
     vi.mocked(usersApi.listUsers).mockResolvedValue([]);
+    vi.mocked(workspacesApi.listWorkspaces).mockResolvedValue([
+      { id: "ws-1", name: "Test", key: "TP", createdAt: "", updatedAt: "" },
+    ]);
     vi.mocked(boardsApi.listBoards).mockResolvedValue([
       { id: "board-1", workspaceId: "ws-1", name: "Main", type: "kanban", position: 0, createdAt: "", updatedAt: "" },
     ]);
@@ -174,9 +188,30 @@ describe("BoardPage", () => {
     expect(container.innerHTML.indexOf("Apple task")).toBeLessThan(container.innerHTML.indexOf("Zebra task"));
   });
 
+  it("navigates to the task's own route when a card is clicked", async () => {
+    vi.mocked(api.listTasks).mockResolvedValue([
+      {
+        id: "task-1",
+        title: "Write docs",
+        workspaceId: "ws-1",
+        columnId: "col-todo",
+        key: "TP-1",
+        priority: "medium",
+        createdAt: "",
+        updatedAt: "",
+      },
+    ]);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByText("Write docs"));
+
+    await screen.findByText("Task route: TP-1");
+  });
+
   it("renders BacklogList instead of the Kanban columns for a backlog-type board", async () => {
     vi.mocked(boardsApi.listBoards).mockResolvedValue([
-      { id: "board-1", workspaceId: "ws-1", name: "Backlog", type: "backlog", position: 0, createdAt: "", updatedAt: "" },
+      { id: "board-1", workspaceId: "ws-1", name: "Main", type: "backlog", position: 0, createdAt: "", updatedAt: "" },
     ]);
     vi.mocked(boardColumnsApi.listBoardColumns).mockResolvedValue([
       { id: "col-backlog", boardId: "board-1", label: "Backlog", position: 0, createdAt: "" },

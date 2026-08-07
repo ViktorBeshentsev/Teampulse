@@ -68,7 +68,7 @@ describe("BacklogList", () => {
 
     await user.click(screen.getByText("Write docs"));
 
-    expect(onOpenTask).toHaveBeenCalledWith("1");
+    expect(onOpenTask).toHaveBeenCalledWith("TP-1");
   });
 
   it("calls onOpenTask when a row is activated via keyboard", async () => {
@@ -78,6 +78,6 @@ describe("BacklogList", () => {
     screen.getByRole("button").focus();
     await user.keyboard("{Enter}");
 
-    expect(onOpenTask).toHaveBeenCalledWith("1");
+    expect(onOpenTask).toHaveBeenCalledWith("TP-1");
   });
 });

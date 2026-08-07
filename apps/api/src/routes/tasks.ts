@@ -40,6 +40,15 @@ export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependenci
     return task;
   });
 
+  app.get("/tasks/key/:key", async (request, reply) => {
+    const { key } = request.params as { key: string };
+    const task = await taskRepository.findByKey(key);
+    if (!task) {
+      return reply.status(404).send({ error: "Task not found" });
+    }
+    return task;
+  });
+
   app.post("/tasks", { preHandler: requireAuth }, async (request, reply) => {
     try {
       const input = createTaskSchema.parse(request.body);

@@ -17,7 +17,7 @@ import TaskCard from "./TaskCard";
 interface KanbanBoardProps {
   tasks: Task[];
   columns: BoardColumnType[];
-  onOpenTask: (id: string) => void;
+  onOpenTask: (taskKey: string) => void;
 }
 
 // Fades the overlay ghost out in place on drop, instead of dnd-kit's default

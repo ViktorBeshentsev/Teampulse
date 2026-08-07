@@ -14,6 +14,7 @@ export default defineConfig({
       "/workspaces": "http://localhost:3001",
       "/boards": "http://localhost:3001",
       "/board-columns": "http://localhost:3001",
+      "/uploads": "http://localhost:3001",
     },
   },
   test: {

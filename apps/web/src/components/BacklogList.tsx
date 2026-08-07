@@ -4,7 +4,7 @@ import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
 
 interface BacklogListProps {
   tasks: Task[];
-  onOpenTask: (id: string) => void;
+  onOpenTask: (taskKey: string) => void;
 }
 
 function initials(name: string) {
@@ -38,11 +38,11 @@ function BacklogList({ tasks, onOpenTask }: BacklogListProps) {
             key={task.id}
             role="button"
             tabIndex={0}
-            onClick={() => onOpenTask(task.id)}
+            onClick={() => onOpenTask(task.key)}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                onOpenTask(task.id);
+                onOpenTask(task.key);
               }
             }}
             className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-slate-50"

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import * as api from "./api/tasks";
 import * as usersApi from "./api/users";
+import * as notesApi from "./api/notes";
 import * as workspacesApi from "./api/workspaces";
 import * as boardsApi from "./api/boards";
 import * as boardColumnsApi from "./api/board-columns";
@@ -12,6 +13,7 @@ import { useCurrentUser } from "./hooks/useAuth";
 
 vi.mock("./api/tasks");
 vi.mock("./api/users");
+vi.mock("./api/notes");
 vi.mock("./api/workspaces");
 vi.mock("./api/boards");
 vi.mock("./api/board-columns");
@@ -48,6 +50,7 @@ describe("App", () => {
     vi.mocked(boardColumnsApi.listBoardColumns).mockResolvedValue([
       { id: "col-1", boardId: "board-1", label: "Todo", position: 0, createdAt: "" },
     ]);
+    vi.mocked(notesApi.listNotes).mockResolvedValue([]);
   });
 
   it("redirects an unauthenticated visitor at / to /login", async () => {
@@ -78,11 +81,35 @@ describe("App", () => {
       isLoading: false,
     } as ReturnType<typeof useCurrentUser>);
 
-    renderApp("/w/ws-1/b/board-1");
+    renderApp("/workspace/AC/board/Main");
 
     expect(screen.getByRole("heading", { name: "Board" })).toBeInTheDocument();
     expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
     await screen.findByRole("button", { name: "+ New task" });
+  });
+
+  it("renders a task's own page for an authenticated user at its ticket URL", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada Lovelace", email: "ada@example.com" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+    const task = {
+      id: "task-1",
+      title: "Write docs",
+      workspaceId: "ws-1",
+      columnId: "col-1",
+      key: "TP-1",
+      priority: "medium" as const,
+      createdAt: "",
+      updatedAt: "",
+    };
+    vi.mocked(api.getTaskByKey).mockResolvedValue(task);
+    vi.mocked(api.getTask).mockResolvedValue(task);
+
+    renderApp("/workspace/AC/board/Main/ticket/TP-1");
+
+    expect(await screen.findByRole("heading", { name: "Write docs" })).toBeInTheDocument();
+    expect(screen.getByText("TP-1")).toBeInTheDocument();
   });
 
   it("redirects an authenticated user at / to their first workspace/board", async () => {
@@ -94,7 +121,8 @@ describe("App", () => {
     renderApp("/");
 
     // Landing on the resolved board route renders its "+ New task" button —
-    // proof the / -> /w/:workspaceId/b/:boardId redirect actually happened.
+    // proof the / -> /workspace/:workspaceKey/board/:boardName redirect
+    // actually happened.
     await screen.findByRole("button", { name: "+ New task" });
   });
 });

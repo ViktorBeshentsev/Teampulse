@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTask, deleteTask, listTasks, updateTask } from "./tasks";
+import { createTask, deleteTask, getTask, getTaskByKey, listTasks, updateTask } from "./tasks";
 
 function mockFetchOnce(response: Partial<Response>) {
   const fetchMock = vi.fn().mockResolvedValue({
@@ -47,6 +47,30 @@ describe("listTasks", () => {
     await listTasks("board-1", "urgent");
 
     expect(fetchMock).toHaveBeenCalledWith("/tasks?boardId=board-1&priority=urgent");
+  });
+});
+
+describe("getTask", () => {
+  it("requests /tasks/:id and returns the parsed task", async () => {
+    const task = { id: "1", title: "New" };
+    const fetchMock = mockFetchOnce({ json: async () => task });
+
+    const result = await getTask("1");
+
+    expect(fetchMock).toHaveBeenCalledWith("/tasks/1");
+    expect(result).toEqual(task);
+  });
+});
+
+describe("getTaskByKey", () => {
+  it("requests /tasks/key/:key (encoded) and returns the parsed task", async () => {
+    const task = { id: "1", key: "TP-1" };
+    const fetchMock = mockFetchOnce({ json: async () => task });
+
+    const result = await getTaskByKey("TP-1");
+
+    expect(fetchMock).toHaveBeenCalledWith("/tasks/key/TP-1");
+    expect(result).toEqual(task);
   });
 });
 

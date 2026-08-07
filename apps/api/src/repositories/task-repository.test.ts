@@ -39,6 +39,20 @@ describe("InMemoryTaskRepository", () => {
     expect(await repo.get("missing")).toBeUndefined();
   });
 
+  it("gets a task by its key", async () => {
+    const repo = new InMemoryTaskRepository();
+    const key = nextKey();
+    const task = await repo.create({
+      title: "Write docs",
+      columnId: COLUMN_ID,
+      workspaceId: WORKSPACE_ID,
+      key,
+    });
+
+    expect(await repo.findByKey(key)).toEqual(task);
+    expect(await repo.findByKey("NOPE-1")).toBeUndefined();
+  });
+
   it("creates a task with an assignee", async () => {
     const repo = new InMemoryTaskRepository();
     const assigneeId = "11111111-1111-1111-1111-111111111111";

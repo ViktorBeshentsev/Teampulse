@@ -19,6 +19,7 @@ export interface TaskListFilters {
 export interface TaskRepository {
   list(filters?: TaskListFilters): Promise<Task[]>;
   get(id: string): Promise<Task | undefined>;
+  findByKey(key: string): Promise<Task | undefined>;
   create(input: CreateTaskRepositoryInput): Promise<Task>;
   update(id: string, input: UpdateTaskInput): Promise<Task | undefined>;
   remove(id: string): Promise<boolean>;
@@ -41,6 +42,10 @@ export class InMemoryTaskRepository implements TaskRepository {
 
   async get(id: string): Promise<Task | undefined> {
     return this.tasks.get(id);
+  }
+
+  async findByKey(key: string): Promise<Task | undefined> {
+    return [...this.tasks.values()].find((task) => task.key === key);
   }
 
   async create(input: CreateTaskRepositoryInput): Promise<Task> {

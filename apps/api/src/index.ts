@@ -1,5 +1,9 @@
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
 import cookie from "@fastify/cookie";
 import jwt from "@fastify/jwt";
+import multipart from "@fastify/multipart";
+import staticPlugin from "@fastify/static";
 import Fastify from "fastify";
 import { loadAuthConfig } from "./auth/config.js";
 import { createPool } from "./db/pool.js";
@@ -17,11 +21,14 @@ import { boardRoutes } from "./routes/boards.js";
 import { githubRoutes } from "./routes/github.js";
 import { noteRoutes } from "./routes/notes.js";
 import { taskRoutes } from "./routes/tasks.js";
+import { uploadRoutes } from "./routes/uploads.js";
 import { userRoutes } from "./routes/users.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
+import { loadUploadConfig, MAX_UPLOAD_SIZE_BYTES } from "./uploads/config.js";
 
 const app = Fastify();
 const authConfig = loadAuthConfig();
+const uploadConfig = loadUploadConfig();
 const pool = createPool();
 await runMigrations(pool);
 const taskRepository = new PostgresTaskRepository(pool);
@@ -38,6 +45,12 @@ await app.register(jwt, {
   sign: { expiresIn: authConfig.jwtExpiresIn },
   cookie: { cookieName: "token", signed: false },
 });
+await app.register(multipart, { limits: { fileSize: MAX_UPLOAD_SIZE_BYTES } });
+await mkdir(uploadConfig.dir, { recursive: true });
+await app.register(staticPlugin, {
+  root: path.resolve(uploadConfig.dir),
+  prefix: "/uploads/",
+});
 
 app.get("/health", async () => {
   return { status: "ok" };
@@ -51,6 +64,7 @@ await authRoutes(app, userRepository);
 await workspaceRoutes(app, workspaceRepository, taskRepository, boardRepository, boardColumnRepository);
 await boardRoutes(app, boardRepository, boardColumnRepository);
 await boardColumnRoutes(app, boardColumnRepository, taskRepository);
+await uploadRoutes(app, uploadConfig);
 
 app.listen({ port: 3001, host: "0.0.0.0" }, (err, address) => {
   if (err) {

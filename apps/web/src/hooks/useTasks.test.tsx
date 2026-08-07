@@ -4,7 +4,7 @@ import type { Task } from "@teampulse/shared";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api/tasks";
-import { useCreateTask, useDeleteTask, useTasks, useUpdateTask } from "./useTasks";
+import { useCreateTask, useDeleteTask, useTask, useTaskByKey, useTasks, useUpdateTask } from "./useTasks";
 
 vi.mock("../api/tasks");
 
@@ -24,6 +24,8 @@ const sampleTasks: Task[] = [
 describe("useTasks", () => {
   beforeEach(() => {
     vi.mocked(api.listTasks).mockReset();
+    vi.mocked(api.getTask).mockReset();
+    vi.mocked(api.getTaskByKey).mockReset();
     vi.mocked(api.createTask).mockReset();
     vi.mocked(api.updateTask).mockReset();
     vi.mocked(api.deleteTask).mockReset();
@@ -52,6 +54,38 @@ describe("useTasks", () => {
     renderHook(() => useTasks(undefined, "high"), { wrapper: createWrapper().Wrapper });
 
     await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith(undefined, "high"));
+  });
+
+  it("fetches a single task by id", async () => {
+    vi.mocked(api.getTask).mockResolvedValue(sampleTasks[0]);
+
+    const { result } = renderHook(() => useTask("1"), { wrapper: createWrapper().Wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.getTask).toHaveBeenCalledWith("1");
+    expect(result.current.data).toEqual(sampleTasks[0]);
+  });
+
+  it("does not fetch when no taskId is given", () => {
+    renderHook(() => useTask(undefined), { wrapper: createWrapper().Wrapper });
+
+    expect(api.getTask).not.toHaveBeenCalled();
+  });
+
+  it("fetches a single task by its key", async () => {
+    vi.mocked(api.getTaskByKey).mockResolvedValue(sampleTasks[0]);
+
+    const { result } = renderHook(() => useTaskByKey("TP-1"), { wrapper: createWrapper().Wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.getTaskByKey).toHaveBeenCalledWith("TP-1");
+    expect(result.current.data).toEqual(sampleTasks[0]);
+  });
+
+  it("does not fetch by key when no key is given", () => {
+    renderHook(() => useTaskByKey(undefined), { wrapper: createWrapper().Wrapper });
+
+    expect(api.getTaskByKey).not.toHaveBeenCalled();
   });
 
   it("invalidates tasks on a successful create", async () => {
@@ -118,6 +152,7 @@ describe("useTasks", () => {
 
     const { Wrapper, queryClient } = createWrapper();
     queryClient.setQueryData(["tasks", "all", "all"], sampleTasks);
+    queryClient.setQueryData(["task", "1"], sampleTasks[0]);
 
     const { result } = renderHook(() => useUpdateTask(), { wrapper: Wrapper });
 
@@ -128,6 +163,7 @@ describe("useTasks", () => {
     await waitFor(() => {
       const cached = queryClient.getQueryData<Task[]>(["tasks", "all", "all"]);
       expect(cached?.find((t) => t.id === "1")?.columnId).toBe("col-2");
+      expect(queryClient.getQueryData<Task>(["task", "1"])?.columnId).toBe("col-2");
     });
 
     resolveUpdate({ ...sampleTasks[0], columnId: "col-2" });
@@ -170,6 +206,7 @@ describe("useTasks", () => {
 
     const { Wrapper, queryClient } = createWrapper();
     queryClient.setQueryData(["tasks", "all", "all"], sampleTasks);
+    queryClient.setQueryData(["task", "1"], sampleTasks[0]);
 
     const { result } = renderHook(() => useUpdateTask(), { wrapper: Wrapper });
 
@@ -186,5 +223,6 @@ describe("useTasks", () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(queryClient.getQueryData<Task[]>(["tasks", "all", "all"])).toEqual(sampleTasks);
+    expect(queryClient.getQueryData<Task>(["task", "1"])).toEqual(sampleTasks[0]);
   });
 });

@@ -1,29 +1,30 @@
 import { useState } from "react";
 import { KanbanSquare, Plus, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
+import type { Workspace } from "@teampulse/shared";
 import { listBoards } from "../../api/boards";
 import { useDeleteWorkspace, useWorkspaces } from "../../hooks/useWorkspaces";
 import CreateWorkspaceModal from "../CreateWorkspaceModal";
-import { LAST_BOARD_KEY, LAST_WORKSPACE_KEY } from "../../routes/boardStorage";
+import { LAST_BOARD_STORAGE_KEY, LAST_WORKSPACE_STORAGE_KEY } from "../../routes/boardStorage";
 
 function Sidebar() {
-  const { workspaceId: activeWorkspaceId } = useParams<{ workspaceId?: string }>();
+  const { workspaceKey: activeWorkspaceKey } = useParams<{ workspaceKey?: string }>();
   const navigate = useNavigate();
   const workspacesQuery = useWorkspaces();
   const deleteWorkspace = useDeleteWorkspace();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const goToWorkspace = async (workspaceId: string) => {
-    if (workspaceId === activeWorkspaceId) return;
-    const boards = await listBoards(workspaceId);
-    const boardId = boards[0]?.id;
-    if (!boardId) return;
-    localStorage.setItem(LAST_WORKSPACE_KEY, workspaceId);
-    localStorage.setItem(LAST_BOARD_KEY, boardId);
-    navigate(`/w/${workspaceId}/b/${boardId}`);
+  const goToWorkspace = async (workspace: Workspace) => {
+    if (workspace.key === activeWorkspaceKey) return;
+    const boards = await listBoards(workspace.id);
+    const board = boards[0];
+    if (!board) return;
+    localStorage.setItem(LAST_WORKSPACE_STORAGE_KEY, workspace.key);
+    localStorage.setItem(LAST_BOARD_STORAGE_KEY, board.name);
+    navigate(`/workspace/${encodeURIComponent(workspace.key)}/board/${encodeURIComponent(board.name)}`);
   };
 
-  const handleDelete = (workspace: { id: string; name: string }) => {
+  const handleDelete = (workspace: Workspace) => {
     if (
       !window.confirm(
         `Delete workspace "${workspace.name}"? This will permanently delete all its boards and tasks.`,
@@ -34,10 +35,10 @@ function Sidebar() {
     const remaining = (workspacesQuery.data ?? []).filter((w) => w.id !== workspace.id);
     deleteWorkspace.mutate(workspace.id, {
       onSuccess: async () => {
-        if (workspace.id !== activeWorkspaceId) return;
+        if (workspace.key !== activeWorkspaceKey) return;
         const next = remaining[0];
         if (next) {
-          await goToWorkspace(next.id);
+          await goToWorkspace(next);
         } else {
           navigate("/");
         }
@@ -71,9 +72,9 @@ function Sidebar() {
           <div key={workspace.id} className="group flex items-center gap-1">
             <button
               type="button"
-              onClick={() => goToWorkspace(workspace.id)}
+              onClick={() => goToWorkspace(workspace)}
               className={`flex flex-1 items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium ${
-                workspace.id === activeWorkspaceId
+                workspace.key === activeWorkspaceKey
                   ? "bg-white/10 text-white"
                   : "text-white/70 hover:bg-white/5 hover:text-white"
               }`}
@@ -96,9 +97,9 @@ function Sidebar() {
       {isModalOpen && (
         <CreateWorkspaceModal
           onClose={() => setIsModalOpen(false)}
-          onCreated={async (workspaceId) => {
+          onCreated={async (workspace) => {
             setIsModalOpen(false);
-            await goToWorkspace(workspaceId);
+            await goToWorkspace(workspace);
           }}
         />
       )}

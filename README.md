@@ -1,6 +1,6 @@
 # TeamPulse
 
-An internal dashboard for an engineering team: a single place to see tasks, the notes attached to them, team activity in numbers, and the link to GitHub. Today it's a Jira-style tool — register or log in, switch between workspaces (each with its own short ticket-key prefix, e.g. `TP-1`) and boards, move tasks across a board's user-configurable columns, filter/search/sort, estimate with story points, and comment on a task from its detail panel. See [`.claude/docs/product-spec.md`](.claude/docs/product-spec.md) for the full product vision and what's built vs. planned.
+An internal dashboard for an engineering team: a single place to see tasks, the notes attached to them, team activity in numbers, and the link to GitHub. Today it's a Jira-style tool — register or log in, switch between workspaces (each with its own short ticket-key prefix, e.g. `TP-1`) and boards, move tasks across a board's user-configurable columns, filter/search/sort, estimate with story points, and open a ticket on its own shareable page to write a Markdown description (with image uploads) and comment on it using a WYSIWYG editor. See [`.claude/docs/product-spec.md`](.claude/docs/product-spec.md) for the full product vision and what's built vs. planned.
 
 Real accounts, real login: registration and email+password sign-in are required to create, edit, or delete anything (reads stay open). See [`.claude/docs/api.md`](.claude/docs/api.md)'s Auth section for how sessions work.
 
@@ -21,6 +21,7 @@ pnpm workspace monorepo:
 - Docker, only if you'd rather run the stack in containers than install Node/pnpm locally
 - A `GITHUB_PERSONAL_ACCESS_TOKEN` in `.env` with `repo` scope, and optionally `GITHUB_REPO` (`owner/repo`, defaults to `ViktorBeshentsevNIX/Teampulse`) — required for `apps/api` to start at all, since the Integrations module (`.claude/docs/api.md`) creates real GitHub issues via this token.
 - A `JWT_SECRET` in `.env` — required for `apps/api` to start at all (same treatment as `GITHUB_PERSONAL_ACCESS_TOKEN`: no default, never hardcoded). It signs the login session's JWT.
+- Optionally, an `UPLOAD_DIR` in `.env` to change where `apps/api` stores images uploaded from the description/note editors (defaults to `apps/api/uploads/`, created automatically, gitignored).
 
 ## Getting started
 
@@ -29,7 +30,7 @@ pnpm install
 pnpm dev
 ```
 
-This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health`, `/tasks`, `/users`, `/notes`, `/auth`, `/workspaces`, `/boards`, and `/board-columns` to the API, so the app just fetches same-origin paths. Visiting the app redirects you to `/login`; use "Register" to create an account (password ≥ 8 characters), or log in with a seeded demo account after running the seed script below.
+This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health`, `/tasks`, `/users`, `/notes`, `/auth`, `/workspaces`, `/boards`, `/board-columns`, and `/uploads` to the API, so the app just fetches same-origin paths. Visiting the app redirects you to `/login`; use "Register" to create an account (password ≥ 8 characters), or log in with a seeded demo account after running the seed script below.
 
 To populate the database with demo data (5 users, ~30 tasks with varied statuses/priorities/assignees, and matching `task_events`):
 

@@ -11,18 +11,18 @@ vi.mock("../../api/workspaces");
 vi.mock("../../api/boards");
 
 function RouteMarker() {
-  const { workspaceId } = useParams<{ workspaceId?: string }>();
-  return <div data-testid="route-marker">{workspaceId ?? "home"}</div>;
+  const { workspaceKey } = useParams<{ workspaceKey?: string }>();
+  return <div data-testid="route-marker">{workspaceKey ?? "home"}</div>;
 }
 
-function renderSidebar(initialPath = "/w/ws-1/b/board-1") {
+function renderSidebar(initialPath = "/workspace/AC/board/Main") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
           <Route
-            path="/w/:workspaceId/b/:boardId"
+            path="/workspace/:workspaceKey/board/:boardName"
             element={
               <>
                 <Sidebar />
@@ -119,7 +119,7 @@ describe("Sidebar", () => {
 
     await user.click(screen.getByRole("button", { name: 'Delete workspace "Acme Corp"' }));
 
-    expect(await screen.findByTestId("route-marker")).toHaveTextContent("ws-2");
+    expect(await screen.findByTestId("route-marker")).toHaveTextContent("BI");
   });
 
   it("navigates home after deleting the only workspace", async () => {

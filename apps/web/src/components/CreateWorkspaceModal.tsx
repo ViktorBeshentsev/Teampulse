@@ -1,11 +1,12 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import type { Workspace } from "@teampulse/shared";
 import { useCreateWorkspace } from "../hooks/useWorkspaces";
 import Modal from "./Modal";
 
 interface CreateWorkspaceModalProps {
   onClose: () => void;
-  onCreated: (workspaceId: string) => void;
+  onCreated: (workspace: Workspace) => void;
 }
 
 const KEY_PATTERN = /^[A-Z]{2,6}$/;
@@ -30,7 +31,7 @@ function CreateWorkspaceModal({ onClose, onCreated }: CreateWorkspaceModalProps)
     createWorkspace.mutate(
       { name: name.trim(), key },
       {
-        onSuccess: (workspace) => onCreated(workspace.id),
+        onSuccess: (workspace) => onCreated(workspace),
         onError: () => setError("That key is already in use."),
       },
     );

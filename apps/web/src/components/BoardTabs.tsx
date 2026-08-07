@@ -15,11 +15,12 @@ import { useNavigate } from "react-router-dom";
 import { BOARD_TYPES } from "@teampulse/shared";
 import type { Board, BoardType } from "@teampulse/shared";
 import { useBoards, useCreateBoard, useDeleteBoard, useUpdateBoard } from "../hooks/useBoards";
-import { LAST_BOARD_KEY, LAST_WORKSPACE_KEY } from "../routes/boardStorage";
+import { LAST_BOARD_STORAGE_KEY, LAST_WORKSPACE_STORAGE_KEY } from "../routes/boardStorage";
 import Modal from "./Modal";
 
 interface BoardTabsProps {
   workspaceId: string;
+  workspaceKey: string;
   activeBoardId: string;
 }
 
@@ -77,7 +78,7 @@ function SortableBoardTab({ board, isActive, onSelect, onDelete }: SortableBoard
   );
 }
 
-function BoardTabs({ workspaceId, activeBoardId }: BoardTabsProps) {
+function BoardTabs({ workspaceId, workspaceKey, activeBoardId }: BoardTabsProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const boardsQuery = useBoards(workspaceId);
@@ -92,11 +93,11 @@ function BoardTabs({ workspaceId, activeBoardId }: BoardTabsProps) {
   // boards are always Kanban, with no type choice offered.
   const hasBacklogBoard = boardsQuery.data?.some((board) => board.type === "backlog") ?? false;
 
-  const handleSelect = (boardId: string) => {
-    if (boardId === activeBoardId) return;
-    localStorage.setItem(LAST_WORKSPACE_KEY, workspaceId);
-    localStorage.setItem(LAST_BOARD_KEY, boardId);
-    navigate(`/w/${workspaceId}/b/${boardId}`);
+  const handleSelect = (board: Board) => {
+    if (board.id === activeBoardId) return;
+    localStorage.setItem(LAST_WORKSPACE_STORAGE_KEY, workspaceKey);
+    localStorage.setItem(LAST_BOARD_STORAGE_KEY, board.name);
+    navigate(`/workspace/${encodeURIComponent(workspaceKey)}/board/${encodeURIComponent(board.name)}`);
   };
 
   const handleCreate = (event: FormEvent) => {
@@ -111,13 +112,13 @@ function BoardTabs({ workspaceId, activeBoardId }: BoardTabsProps) {
           setNewBoardName("");
           setNewBoardType("kanban");
           setIsModalOpen(false);
-          handleSelect(board.id);
+          handleSelect(board);
         },
       },
     );
   };
 
-  const handleDelete = (board: { id: string; name: string }) => {
+  const handleDelete = (board: Board) => {
     if (!window.confirm(`Delete board "${board.name}"? This will permanently delete all its tasks.`)) {
       return;
     }
@@ -127,7 +128,7 @@ function BoardTabs({ workspaceId, activeBoardId }: BoardTabsProps) {
         if (board.id !== activeBoardId) return;
         const next = remaining[0];
         if (next) {
-          handleSelect(next.id);
+          handleSelect(next);
         } else {
           navigate("/");
         }
@@ -162,7 +163,7 @@ function BoardTabs({ workspaceId, activeBoardId }: BoardTabsProps) {
               key={board.id}
               board={board}
               isActive={board.id === activeBoardId}
-              onSelect={() => handleSelect(board.id)}
+              onSelect={() => handleSelect(board)}
               onDelete={() => handleDelete(board)}
             />
           ))}

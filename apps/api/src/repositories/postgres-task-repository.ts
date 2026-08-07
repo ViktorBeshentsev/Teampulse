@@ -67,6 +67,11 @@ export class PostgresTaskRepository implements TaskRepository {
     return row ? mapRow(row) : undefined;
   }
 
+  async findByKey(key: string): Promise<Task | undefined> {
+    const [row] = await this.db.select().from(tasksTable).where(eq(tasksTable.key, key));
+    return row ? mapRow(row) : undefined;
+  }
+
   async create(input: CreateTaskRepositoryInput): Promise<Task> {
     return this.db.transaction(async (tx) => {
       const [column] = await tx

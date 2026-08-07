@@ -17,12 +17,13 @@ function renderTabs(activeBoardId = "board-1") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[`/w/ws-1/b/${activeBoardId}`]}>
+      <MemoryRouter initialEntries={["/workspace/TP/board/Main"]}>
         <Routes>
           <Route
-            path="/w/:workspaceId/b/:boardId"
-            element={<BoardTabs workspaceId="ws-1" activeBoardId={activeBoardId} />}
+            path="/workspace/:workspaceKey/board/:boardName"
+            element={<BoardTabs workspaceId="ws-1" workspaceKey="TP" activeBoardId={activeBoardId} />}
           />
+          <Route path="/workspace/TP/board/Backlog" element={<div>On Backlog</div>} />
           <Route path="/" element={<div>Redirected home</div>} />
         </Routes>
       </MemoryRouter>
@@ -57,6 +58,16 @@ describe("BoardTabs", () => {
 
     expect(await screen.findByRole("button", { name: "Main" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Backlog" })).toBeInTheDocument();
+  });
+
+  it("navigates to the selected board's own workspace-key/board-name URL", async () => {
+    const user = userEvent.setup();
+    renderTabs();
+    await screen.findByRole("button", { name: "Main" });
+
+    await user.click(screen.getByRole("button", { name: "Backlog" }));
+
+    expect(await screen.findByText("On Backlog")).toBeInTheDocument();
   });
 
   it("offers a type choice and defaults to kanban when the workspace has no backlog board yet", async () => {

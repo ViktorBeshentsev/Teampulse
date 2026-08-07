@@ -22,6 +22,30 @@ vi.mock("../hooks/useAuth", () => ({
   useCurrentUser: vi.fn(),
 }));
 
+// MDXEditor renders a contentEditable toolbar-heavy DOM that jsdom can't
+// meaningfully drive; a plain textarea keeps these tests focused on
+// NotesSection's own wiring instead of the editor's internals. The
+// placeholder becomes the accessible name, distinguishing the composer's
+// editor from a note's inline-edit editor when both are on screen at once.
+vi.mock("./MarkdownEditor", () => ({
+  default: ({
+    value,
+    onChange,
+    placeholder,
+  }: {
+    value: string;
+    onChange: (markdown: string) => void;
+    placeholder?: string;
+  }) => (
+    <textarea
+      aria-label={placeholder}
+      placeholder={placeholder}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+
 const baseNote: Note = {
   id: "n1",
   taskId: "task-1",
@@ -91,7 +115,7 @@ describe("NotesSection", () => {
     const user = userEvent.setup();
     render(<NotesSection taskId="task-1" />);
 
-    await user.type(screen.getByLabelText("Note (Markdown)"), "  a new note  ");
+    await user.type(screen.getByLabelText("Add a note"), "  a new note  ");
     await user.click(screen.getByRole("button", { name: "Add note" }));
 
     expect(createMutate).toHaveBeenCalledWith(
@@ -123,7 +147,7 @@ describe("NotesSection", () => {
     render(<NotesSection taskId="task-1" />);
 
     await user.click(screen.getByRole("button", { name: "Edit" }));
-    const textarea = screen.getByDisplayValue("**bold** note");
+    const textarea = screen.getByLabelText("Edit your note");
     await user.clear(textarea);
     await user.type(textarea, "updated body");
     await user.click(screen.getByRole("button", { name: "Save" }));

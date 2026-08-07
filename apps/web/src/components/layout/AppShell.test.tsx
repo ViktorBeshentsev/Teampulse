@@ -12,7 +12,7 @@ function renderShell(ui: ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/w/ws-1/b/board-1"]}>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={["/workspace/AC/board/Main"]}>{ui}</MemoryRouter>
     </QueryClientProvider>,
   );
 }

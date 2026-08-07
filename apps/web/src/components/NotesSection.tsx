@@ -6,6 +6,7 @@ import type { Note } from "@teampulse/shared";
 import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from "../hooks/useNotes";
 import { useUsers } from "../hooks/useUsers";
 import { useCurrentUser } from "../hooks/useAuth";
+import MarkdownEditor from "./MarkdownEditor";
 
 interface NotesSectionProps {
   taskId: string;
@@ -44,12 +45,7 @@ function NoteItem({ note, authorName }: NoteItemProps) {
   if (isEditing) {
     return (
       <li className="flex flex-col gap-2 rounded-md border border-slate-200 p-3">
-        <textarea
-          className="min-h-16 w-full rounded border border-slate-300 p-2 text-sm"
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          autoFocus
-        />
+        <MarkdownEditor value={body} onChange={setBody} placeholder="Edit your note" autoFocus />
         <div className="flex justify-end gap-2">
           <button
             className="rounded bg-primary px-3 py-1 text-xs font-medium text-white disabled:opacity-60"
@@ -118,6 +114,7 @@ function NotesSection({ taskId }: NotesSectionProps) {
   const createNote = useCreateNote();
   const { data: currentUser } = useCurrentUser();
   const [body, setBody] = useState("");
+  const [composerKey, setComposerKey] = useState(0);
 
   const authorName = (id: string) => usersQuery.data?.find((user) => user.id === id)?.name;
 
@@ -128,7 +125,12 @@ function NotesSection({ taskId }: NotesSectionProps) {
     }
     createNote.mutate(
       { taskId, body: body.trim() },
-      { onSuccess: () => setBody("") },
+      {
+        onSuccess: () => {
+          setBody("");
+          setComposerKey((key) => key + 1);
+        },
+      },
     );
   };
 
@@ -151,16 +153,12 @@ function NotesSection({ taskId }: NotesSectionProps) {
             Commenting as {currentUser.name}
           </div>
         )}
-        <label htmlFor="note-body" className="text-xs font-medium text-slate-600">
-          Note (Markdown)
-        </label>
-        <textarea
-          id="note-body"
-          className="min-h-20 rounded border border-slate-300 p-2 text-sm"
+        <label className="text-xs font-medium text-slate-600">Note</label>
+        <MarkdownEditor
+          key={composerKey}
           value={body}
-          onChange={(event) => setBody(event.target.value)}
-          disabled={!currentUser}
-          required
+          onChange={setBody}
+          placeholder="Add a note"
         />
         <div className="flex justify-end">
           <button

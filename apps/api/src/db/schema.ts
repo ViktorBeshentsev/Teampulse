@@ -104,6 +104,7 @@ export const SCHEMA_SQL = `
 
   CREATE INDEX IF NOT EXISTS tasks_workspace_id_idx ON tasks (workspace_id);
   CREATE INDEX IF NOT EXISTS tasks_column_id_idx ON tasks (column_id);
+  CREATE INDEX IF NOT EXISTS tasks_key_idx ON tasks (key);
 
   -- The two ALTER ... ADD COLUMN statements above only set ON DELETE CASCADE
   -- for a column created fresh — re-running them against a DB where the

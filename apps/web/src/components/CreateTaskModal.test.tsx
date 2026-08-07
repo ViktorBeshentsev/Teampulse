@@ -14,6 +14,28 @@ vi.mock("../hooks/useUsers", () => ({
   useUsers: vi.fn(),
 }));
 
+// MDXEditor renders a contentEditable toolbar-heavy DOM that jsdom can't
+// meaningfully drive; a plain textarea keeps these tests focused on
+// CreateTaskModal's own wiring instead of the editor's internals.
+vi.mock("./MarkdownEditor", () => ({
+  default: ({
+    value,
+    onChange,
+    placeholder,
+  }: {
+    value: string;
+    onChange: (markdown: string) => void;
+    placeholder?: string;
+  }) => (
+    <textarea
+      aria-label="Description"
+      placeholder={placeholder}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+
 const columns: BoardColumn[] = [
   { id: "col-todo", boardId: "board-1", label: "Todo", position: 0, createdAt: "" },
   { id: "col-done", boardId: "board-1", label: "Done", position: 1, createdAt: "" },

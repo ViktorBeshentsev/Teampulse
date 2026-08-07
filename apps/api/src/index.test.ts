@@ -12,6 +12,16 @@ const authConfig = { jwtSecret: "secret", jwtExpiresIn: "7d" };
 const loadAuthConfigMock = vi.fn(() => authConfig);
 vi.mock("./auth/config.js", () => ({ loadAuthConfig: loadAuthConfigMock }));
 
+const uploadConfig = { dir: "uploads" };
+const loadUploadConfigMock = vi.fn(() => uploadConfig);
+vi.mock("./uploads/config.js", () => ({
+  loadUploadConfig: loadUploadConfigMock,
+  MAX_UPLOAD_SIZE_BYTES: 5 * 1024 * 1024,
+}));
+
+const mkdirMock = vi.fn().mockResolvedValue(undefined);
+vi.mock("node:fs/promises", () => ({ mkdir: mkdirMock }));
+
 const githubConfig = { token: "tok", repo: "o/r" };
 const loadGithubConfigMock = vi.fn(() => githubConfig);
 
@@ -74,6 +84,7 @@ const authRoutesMock = vi.fn().mockResolvedValue(undefined);
 const workspaceRoutesMock = vi.fn().mockResolvedValue(undefined);
 const boardRoutesMock = vi.fn().mockResolvedValue(undefined);
 const boardColumnRoutesMock = vi.fn().mockResolvedValue(undefined);
+const uploadRoutesMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("./routes/tasks.js", () => ({ taskRoutes: taskRoutesMock }));
 vi.mock("./routes/users.js", () => ({ userRoutes: userRoutesMock }));
@@ -83,12 +94,19 @@ vi.mock("./routes/auth.js", () => ({ authRoutes: authRoutesMock }));
 vi.mock("./routes/workspaces.js", () => ({ workspaceRoutes: workspaceRoutesMock }));
 vi.mock("./routes/boards.js", () => ({ boardRoutes: boardRoutesMock }));
 vi.mock("./routes/board-columns.js", () => ({ boardColumnRoutes: boardColumnRoutesMock }));
+vi.mock("./routes/uploads.js", () => ({ uploadRoutes: uploadRoutesMock }));
 
 const fakeCookiePlugin = { name: "fake-cookie-plugin" };
 vi.mock("@fastify/cookie", () => ({ default: fakeCookiePlugin }));
 
 const fakeJwtPlugin = { name: "fake-jwt-plugin" };
 vi.mock("@fastify/jwt", () => ({ default: fakeJwtPlugin }));
+
+const fakeMultipartPlugin = { name: "fake-multipart-plugin" };
+vi.mock("@fastify/multipart", () => ({ default: fakeMultipartPlugin }));
+
+const fakeStaticPlugin = { name: "fake-static-plugin" };
+vi.mock("@fastify/static", () => ({ default: fakeStaticPlugin }));
 
 const getMock = vi.fn();
 const listenMock = vi.fn();
@@ -153,6 +171,21 @@ describe("index (server wiring)", () => {
     });
   });
 
+  it("loads the upload config and ensures the upload dir exists before registering static serving", () => {
+    expect(loadUploadConfigMock).toHaveBeenCalledTimes(1);
+    expect(mkdirMock).toHaveBeenCalledWith(uploadConfig.dir, { recursive: true });
+  });
+
+  it("registers the multipart and static plugins with the loaded upload config", () => {
+    expect(registerMock).toHaveBeenCalledWith(fakeMultipartPlugin, {
+      limits: { fileSize: 5 * 1024 * 1024 },
+    });
+    expect(registerMock).toHaveBeenCalledWith(
+      fakeStaticPlugin,
+      expect.objectContaining({ prefix: "/uploads/" }),
+    );
+  });
+
   it("registers a health check route that returns ok", async () => {
     const healthCall = getMock.mock.calls.find((call) => call[0] === "/health");
     expect(healthCall).toBeDefined();
@@ -185,6 +218,11 @@ describe("index (server wiring)", () => {
     );
     expect(boardRoutesMock).toHaveBeenCalledWith(app, boardRepo.instances[0], boardColumnRepo.instances[0]);
     expect(boardColumnRoutesMock).toHaveBeenCalledWith(app, boardColumnRepo.instances[0], taskRepo.instances[0]);
+  });
+
+  it("registers upload routes with the app and the loaded upload config", () => {
+    const app = fastifyAppInstances[0];
+    expect(uploadRoutesMock).toHaveBeenCalledWith(app, uploadConfig);
   });
 
   it("listens on port 3001 on all interfaces", () => {
