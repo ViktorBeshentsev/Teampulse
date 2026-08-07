@@ -2,8 +2,13 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useTask } from "../hooks/useTasks";
 import { useCreateGithubIssue, usePrStatus } from "../hooks/useGithubIntegration";
 import TaskCard from "./TaskCard";
+
+vi.mock("../hooks/useTasks", () => ({
+  useTask: vi.fn(),
+}));
 
 vi.mock("../hooks/useGithubIntegration", () => ({
   useCreateGithubIssue: vi.fn(),
@@ -26,6 +31,7 @@ describe("TaskCard", () => {
 
   beforeEach(() => {
     onOpen.mockReset();
+    vi.mocked(useTask).mockReturnValue({ data: undefined } as ReturnType<typeof useTask>);
     vi.mocked(useCreateGithubIssue).mockReturnValue({
       mutate: vi.fn(),
       isPending: false,
@@ -79,5 +85,21 @@ describe("TaskCard", () => {
 
     expect(screen.getByLabelText("Drag task")).toBeInTheDocument();
     expect(screen.getByTestId("drag-handle")).toBeInTheDocument();
+  });
+
+  it("renders the parent's key and title above a subtask's own card", () => {
+    vi.mocked(useTask).mockReturnValue({
+      data: { ...baseTask, id: "parent-1", key: "TP-5", title: "Fix Branching Activity" },
+    } as ReturnType<typeof useTask>);
+
+    render(<TaskCard task={{ ...baseTask, parentTaskId: "parent-1" }} onOpen={onOpen} />);
+
+    expect(screen.getByText("TP-5 Fix Branching Activity")).toBeInTheDocument();
+  });
+
+  it("renders no parent header for a task that isn't a subtask", () => {
+    render(<TaskCard task={baseTask} onOpen={onOpen} />);
+
+    expect(useTask).toHaveBeenCalledWith(undefined);
   });
 });

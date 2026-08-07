@@ -1,13 +1,14 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import type { Board, BoardColumn, Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from "../hooks/useNotes";
-import { useUpdateTask } from "../hooks/useTasks";
+import { useSubtasks, useTask, useUpdateTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
 import { useCurrentUser } from "../hooks/useAuth";
 import { useBoards } from "../hooks/useBoards";
+import { useEpics } from "../hooks/useEpics";
 import TaskDetailPanel from "./TaskDetailPanel";
 
 vi.mock("../hooks/useNotes", () => ({
@@ -19,6 +20,17 @@ vi.mock("../hooks/useNotes", () => ({
 
 vi.mock("../hooks/useTasks", () => ({
   useUpdateTask: vi.fn(),
+  useTask: vi.fn(),
+  useSubtasks: vi.fn(),
+}));
+
+// CreateSubtaskModal has its own dedicated test file — stubbed here so this
+// file stays focused on TaskDetailPanel's own wiring (does it open/close,
+// with the right parentTaskId), not the modal's internal form logic.
+vi.mock("./CreateSubtaskModal", () => ({
+  default: ({ parentTaskId }: { parentTaskId: string }) => (
+    <p>Create subtask modal for {parentTaskId}</p>
+  ),
 }));
 
 vi.mock("../hooks/useUsers", () => ({
@@ -31,6 +43,10 @@ vi.mock("../hooks/useAuth", () => ({
 
 vi.mock("../hooks/useBoards", () => ({
   useBoards: vi.fn(),
+}));
+
+vi.mock("../hooks/useEpics", () => ({
+  useEpics: vi.fn(),
 }));
 
 // MDXEditor renders a contentEditable toolbar-heavy DOM that jsdom can't
@@ -90,17 +106,43 @@ const USERS = [
   { id: "u2", name: "Alice", email: "alice@example.com" },
 ];
 
+const EPICS: Task[] = [
+  {
+    id: "epic-1",
+    title: "Redesign onboarding",
+    workspaceId: "ws-1",
+    key: "TP-E1",
+    priority: "medium",
+    isEpic: true,
+    createdAt: "",
+    updatedAt: "",
+  },
+];
+
+function TaskRouteMarker() {
+  const { taskId } = useParams<{ taskId: string }>();
+  return <p>Landed on task: {taskId}</p>;
+}
+
 function renderPanel(props: Partial<React.ComponentProps<typeof TaskDetailPanel>> = {}) {
   return render(
-    <MemoryRouter>
-      <TaskDetailPanel
-        task={baseTask}
-        columns={COLUMNS}
-        board={BOARD}
-        workspaceKey={WORKSPACE_KEY}
-        onBack={() => {}}
-        {...props}
-      />
+    <MemoryRouter initialEntries={["/"]}>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <TaskDetailPanel
+              task={baseTask}
+              columns={COLUMNS}
+              board={BOARD}
+              workspaceKey={WORKSPACE_KEY}
+              onBack={() => {}}
+              {...props}
+            />
+          }
+        />
+        <Route path="/task/:taskId" element={<TaskRouteMarker />} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -131,6 +173,9 @@ describe("TaskDetailPanel", () => {
     // No sibling boards by default — MoveTaskControl renders nothing, same
     // as every test here that isn't specifically exercising the move flow.
     vi.mocked(useBoards).mockReturnValue({ data: [BOARD] } as ReturnType<typeof useBoards>);
+    vi.mocked(useEpics).mockReturnValue({ data: EPICS } as ReturnType<typeof useEpics>);
+    vi.mocked(useTask).mockReturnValue({ data: undefined } as ReturnType<typeof useTask>);
+    vi.mocked(useSubtasks).mockReturnValue({ data: [] } as ReturnType<typeof useSubtasks>);
   });
 
   it("renders the task's key, title, status, priority, assignee, and description exactly once each", () => {
@@ -227,6 +272,36 @@ describe("TaskDetailPanel", () => {
     expect(updateTaskMutate).toHaveBeenCalledWith({ id: "1", input: { columnId: "col-2" } });
   });
 
+  it("assigns a task to an epic via the epic select", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    await user.selectOptions(screen.getByLabelText("Epic"), "epic-1");
+
+    expect(updateTaskMutate).toHaveBeenCalledWith({ id: "1", input: { epicId: "epic-1" } });
+  });
+
+  it("clears a task's epic by selecting 'No epic'", async () => {
+    const user = userEvent.setup();
+    renderPanel({ task: { ...baseTask, epicId: "epic-1" } });
+
+    await user.selectOptions(screen.getByLabelText("Epic"), "No epic");
+
+    expect(updateTaskMutate).toHaveBeenCalledWith({ id: "1", input: { epicId: null } });
+  });
+
+  it("hides the epic select for an epic itself", () => {
+    renderPanel({ task: { ...baseTask, isEpic: true } });
+
+    expect(screen.queryByLabelText("Epic")).not.toBeInTheDocument();
+  });
+
+  it("hides the epic select for a subtask", () => {
+    renderPanel({ task: { ...baseTask, parentTaskId: "parent-1" } });
+
+    expect(screen.queryByLabelText("Epic")).not.toBeInTheDocument();
+  });
+
   it("renders a move-to-backlog control when the workspace has a backlog board", () => {
     vi.mocked(useBoards).mockReturnValue({
       data: [BOARD, { ...BOARD, id: "board-backlog", name: "Backlog", type: "backlog" }],
@@ -276,5 +351,65 @@ describe("TaskDetailPanel", () => {
     await user.click(screen.getByRole("button", { name: "+ Add description" }));
 
     expect(screen.getByLabelText("Add a description")).toHaveValue("");
+  });
+
+  it("opens the create-subtask modal for the current task", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    await user.click(screen.getByRole("button", { name: "+ Add subtask" }));
+
+    expect(screen.getByText("Create subtask modal for 1")).toBeInTheDocument();
+  });
+
+  it("hides the add-subtask button and Subtasks section for an epic", () => {
+    renderPanel({ task: { ...baseTask, isEpic: true } });
+
+    expect(screen.queryByRole("button", { name: "+ Add subtask" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Subtasks")).not.toBeInTheDocument();
+  });
+
+  it("hides the add-subtask button and Subtasks section for a subtask itself", () => {
+    renderPanel({ task: { ...baseTask, parentTaskId: "parent-1" } });
+
+    expect(screen.queryByRole("button", { name: "+ Add subtask" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Subtasks")).not.toBeInTheDocument();
+  });
+
+  it("shows an empty state when there are no subtasks", () => {
+    renderPanel();
+
+    expect(screen.getByText("No subtasks yet.")).toBeInTheDocument();
+  });
+
+  it("lists subtasks and navigates to the generic task route when one is clicked", async () => {
+    vi.mocked(useSubtasks).mockReturnValue({
+      data: [{ ...baseTask, id: "sub-1", key: "TP-2", title: "Write the tests", parentTaskId: "1" }],
+    } as ReturnType<typeof useSubtasks>);
+    const user = userEvent.setup();
+    renderPanel();
+
+    await user.click(screen.getByText("Write the tests"));
+
+    await screen.findByText("Landed on task: sub-1");
+  });
+
+  it("shows a 'Subtask of' banner linking to the parent for a subtask", async () => {
+    vi.mocked(useTask).mockReturnValue({
+      data: { ...baseTask, id: "parent-1", key: "TP-0", title: "Parent task" },
+    } as ReturnType<typeof useTask>);
+    const user = userEvent.setup();
+    renderPanel({ task: { ...baseTask, parentTaskId: "parent-1" } });
+
+    const banner = screen.getByRole("button", { name: "Subtask of TP-0 Parent task" });
+    await user.click(banner);
+
+    await screen.findByText("Landed on task: parent-1");
+  });
+
+  it("shows no 'Subtask of' banner for a top-level task", () => {
+    renderPanel();
+
+    expect(screen.queryByText(/^Subtask of/)).not.toBeInTheDocument();
   });
 });

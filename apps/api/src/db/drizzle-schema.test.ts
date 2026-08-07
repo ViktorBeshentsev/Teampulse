@@ -4,6 +4,7 @@ import {
   boardColumnsTable,
   boardsTable,
   notesTable,
+  sprintsTable,
   tasksTable,
   usersTable,
   workspacesTable,
@@ -18,7 +19,6 @@ describe("drizzle-schema", () => {
   it("tasks.assigneeId references users.id, workspaceId references workspaces.id, columnId references board_columns.id", () => {
     const { foreignKeys } = getTableConfig(tasksTable);
 
-    expect(foreignKeys).toHaveLength(3);
     const refs = foreignKeys.map((fk) => fk.reference());
 
     const userRef = refs.find((ref) => ref.foreignTable === usersTable);
@@ -28,6 +28,29 @@ describe("drizzle-schema", () => {
     expect(userRef?.foreignColumns).toEqual([usersTable.id]);
     expect(workspaceRef?.foreignColumns).toEqual([workspacesTable.id]);
     expect(columnRef?.foreignColumns).toEqual([boardColumnsTable.id]);
+  });
+
+  it("tasks.parentTaskId and tasks.epicId both self-reference tasks.id", () => {
+    const { foreignKeys } = getTableConfig(tasksTable);
+
+    const selfRefs = foreignKeys.filter((fk) => fk.reference().foreignTable === tasksTable);
+    expect(selfRefs).toHaveLength(2);
+    for (const fk of selfRefs) {
+      expect(fk.reference().foreignColumns).toEqual([tasksTable.id]);
+    }
+  });
+
+  it("sprints.workspaceId references workspaces.id and sprints.boardId references boards.id", () => {
+    const { foreignKeys } = getTableConfig(sprintsTable);
+
+    expect(foreignKeys).toHaveLength(2);
+    const refs = foreignKeys.map((fk) => fk.reference());
+
+    const workspaceRef = refs.find((ref) => ref.foreignTable === workspacesTable);
+    const boardRef = refs.find((ref) => ref.foreignTable === boardsTable);
+
+    expect(workspaceRef?.foreignColumns).toEqual([workspacesTable.id]);
+    expect(boardRef?.foreignColumns).toEqual([boardsTable.id]);
   });
 
   it("boards.workspaceId references workspaces.id", () => {

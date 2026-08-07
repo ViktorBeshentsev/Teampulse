@@ -12,8 +12,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { BOARD_TYPES } from "@teampulse/shared";
-import type { Board, BoardType } from "@teampulse/shared";
+import { USER_CREATABLE_BOARD_TYPES } from "@teampulse/shared";
+import type { Board, UserCreatableBoardType } from "@teampulse/shared";
 import { useBoards, useCreateBoard, useDeleteBoard, useUpdateBoard } from "../hooks/useBoards";
 import { LAST_BOARD_STORAGE_KEY, LAST_WORKSPACE_STORAGE_KEY } from "../routes/boardStorage";
 import Modal from "./Modal";
@@ -88,7 +88,11 @@ function BoardTabs({ workspaceId, workspaceKey, activeBoardId }: BoardTabsProps)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newBoardName, setNewBoardName] = useState("");
-  const [newBoardType, setNewBoardType] = useState<BoardType>("kanban");
+  const [newBoardType, setNewBoardType] = useState<UserCreatableBoardType>("kanban");
+  // Sprint boards aren't part of this tab strip at all — they're reached
+  // only via the sidebar's Sprints tree (WorkspaceNavTree/SprintTree), never
+  // shown or reorderable here, and can't be deleted through this UI either.
+  const visibleBoards = (boardsQuery.data ?? []).filter((board) => board.type !== "sprint");
   // A workspace only ever needs one Backlog view — once it has one, further
   // boards are always Kanban, with no type choice offered.
   const hasBacklogBoard = boardsQuery.data?.some((board) => board.type === "backlog") ?? false;
@@ -122,7 +126,7 @@ function BoardTabs({ workspaceId, workspaceKey, activeBoardId }: BoardTabsProps)
     if (!window.confirm(`Delete board "${board.name}"? This will permanently delete all its tasks.`)) {
       return;
     }
-    const remaining = (boardsQuery.data ?? []).filter((b) => b.id !== board.id);
+    const remaining = visibleBoards.filter((b) => b.id !== board.id);
     deleteBoard.mutate(board.id, {
       onSuccess: () => {
         if (board.id !== activeBoardId) return;
@@ -138,12 +142,15 @@ function BoardTabs({ workspaceId, workspaceKey, activeBoardId }: BoardTabsProps)
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
-    if (!over || !boardsQuery.data) return;
-    const reordered = reorderBoards(boardsQuery.data, String(active.id), String(over.id));
+    if (!over) return;
+    const reordered = reorderBoards(visibleBoards, String(active.id), String(over.id));
     if (!reordered) return;
     // Set the reordered list in the cache immediately so the tab bar doesn't
     // snap back to its old order while the position PATCH requests settle.
-    queryClient.setQueryData(["boards", workspaceId], reordered);
+    // Sprint boards were already excluded from visibleBoards, so they simply
+    // keep their existing position values — untouched by this reorder.
+    const sprintBoards = (boardsQuery.data ?? []).filter((board) => board.type === "sprint");
+    queryClient.setQueryData(["boards", workspaceId], [...reordered, ...sprintBoards]);
     reordered.forEach((board, index) => {
       if (board.position !== index) {
         updateBoard.mutate({ id: board.id, input: { position: index } });
@@ -155,10 +162,10 @@ function BoardTabs({ workspaceId, workspaceKey, activeBoardId }: BoardTabsProps)
     <div className="flex items-center gap-1 border-b border-slate-200">
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
         <SortableContext
-          items={boardsQuery.data?.map((board) => board.id) ?? []}
+          items={visibleBoards.map((board) => board.id)}
           strategy={horizontalListSortingStrategy}
         >
-          {boardsQuery.data?.map((board) => (
+          {visibleBoards.map((board) => (
             <SortableBoardTab
               key={board.id}
               board={board}
@@ -198,7 +205,7 @@ function BoardTabs({ workspaceId, workspaceKey, activeBoardId }: BoardTabsProps)
               <>
                 <span className="text-xs font-medium text-slate-600">Type</span>
                 <div role="group" aria-label="Board type" className="flex gap-1.5">
-                  {BOARD_TYPES.map((type) => (
+                  {USER_CREATABLE_BOARD_TYPES.map((type) => (
                     <button
                       key={type}
                       type="button"

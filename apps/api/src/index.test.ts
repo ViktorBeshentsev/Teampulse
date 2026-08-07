@@ -76,6 +76,11 @@ vi.mock("./repositories/postgres-board-column-repository.js", () => ({
   PostgresBoardColumnRepository: boardColumnRepo.FakeRepository,
 }));
 
+const sprintRepo = makeRepoFake();
+vi.mock("./repositories/postgres-sprint-repository.js", () => ({
+  PostgresSprintRepository: sprintRepo.FakeRepository,
+}));
+
 const taskRoutesMock = vi.fn().mockResolvedValue(undefined);
 const userRoutesMock = vi.fn().mockResolvedValue(undefined);
 const githubRoutesMock = vi.fn().mockResolvedValue(undefined);
@@ -84,6 +89,8 @@ const authRoutesMock = vi.fn().mockResolvedValue(undefined);
 const workspaceRoutesMock = vi.fn().mockResolvedValue(undefined);
 const boardRoutesMock = vi.fn().mockResolvedValue(undefined);
 const boardColumnRoutesMock = vi.fn().mockResolvedValue(undefined);
+const epicRoutesMock = vi.fn().mockResolvedValue(undefined);
+const sprintRoutesMock = vi.fn().mockResolvedValue(undefined);
 const uploadRoutesMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("./routes/tasks.js", () => ({ taskRoutes: taskRoutesMock }));
@@ -94,6 +101,8 @@ vi.mock("./routes/auth.js", () => ({ authRoutes: authRoutesMock }));
 vi.mock("./routes/workspaces.js", () => ({ workspaceRoutes: workspaceRoutesMock }));
 vi.mock("./routes/boards.js", () => ({ boardRoutes: boardRoutesMock }));
 vi.mock("./routes/board-columns.js", () => ({ boardColumnRoutes: boardColumnRoutesMock }));
+vi.mock("./routes/epics.js", () => ({ epicRoutes: epicRoutesMock }));
+vi.mock("./routes/sprints.js", () => ({ sprintRoutes: sprintRoutesMock }));
 vi.mock("./routes/uploads.js", () => ({ uploadRoutes: uploadRoutesMock }));
 
 const fakeCookiePlugin = { name: "fake-cookie-plugin" };
@@ -148,7 +157,7 @@ describe("index (server wiring)", () => {
   });
 
   it("constructs each repository with the shared pool", () => {
-    for (const repo of [taskRepo, userRepo, noteRepo, workspaceRepo, boardRepo, boardColumnRepo]) {
+    for (const repo of [taskRepo, userRepo, noteRepo, workspaceRepo, boardRepo, boardColumnRepo, sprintRepo]) {
       expect(repo.instances).toHaveLength(1);
       expect(repo.instances[0].pool).toBe(poolMock);
     }
@@ -218,6 +227,20 @@ describe("index (server wiring)", () => {
     );
     expect(boardRoutesMock).toHaveBeenCalledWith(app, boardRepo.instances[0], boardColumnRepo.instances[0]);
     expect(boardColumnRoutesMock).toHaveBeenCalledWith(app, boardColumnRepo.instances[0], taskRepo.instances[0]);
+  });
+
+  it("registers epic routes with the app and matching repositories", () => {
+    const app = fastifyAppInstances[0];
+    expect(epicRoutesMock).toHaveBeenCalledWith(app, taskRepo.instances[0], workspaceRepo.instances[0]);
+  });
+
+  it("registers sprint routes with the app and matching repositories", () => {
+    const app = fastifyAppInstances[0];
+    expect(sprintRoutesMock).toHaveBeenCalledWith(app, {
+      sprintRepository: sprintRepo.instances[0],
+      boardRepository: boardRepo.instances[0],
+      boardColumnRepository: boardColumnRepo.instances[0],
+    });
   });
 
   it("registers upload routes with the app and the loaded upload config", () => {

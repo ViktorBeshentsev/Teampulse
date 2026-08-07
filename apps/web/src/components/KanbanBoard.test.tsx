@@ -2,13 +2,14 @@ import { render, screen } from "@testing-library/react";
 import type { DragEndEvent } from "@dnd-kit/core";
 import type { BoardColumn, Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useUpdateTask } from "../hooks/useTasks";
+import { useTask, useUpdateTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
 import { useCreateGithubIssue, usePrStatus } from "../hooks/useGithubIntegration";
 import KanbanBoard, { applyColumnOverrides, resolveDropColumn } from "./KanbanBoard";
 
 vi.mock("../hooks/useTasks", () => ({
   useUpdateTask: vi.fn(),
+  useTask: vi.fn(),
 }));
 
 vi.mock("../hooks/useUsers", () => ({
@@ -44,6 +45,7 @@ function makeTask(overrides: Partial<Task>): Task {
 describe("KanbanBoard", () => {
   beforeEach(() => {
     vi.mocked(useUpdateTask).mockReturnValue({ mutate: vi.fn() } as ReturnType<typeof useUpdateTask>);
+    vi.mocked(useTask).mockReturnValue({ data: undefined } as ReturnType<typeof useTask>);
     vi.mocked(useUsers).mockReturnValue({ data: [] } as ReturnType<typeof useUsers>);
     vi.mocked(useCreateGithubIssue).mockReturnValue({
       mutate: vi.fn(),

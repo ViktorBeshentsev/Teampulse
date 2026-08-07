@@ -4,7 +4,16 @@ import type { Task } from "@teampulse/shared";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api/tasks";
-import { useCreateTask, useDeleteTask, useTask, useTaskByKey, useTasks, useUpdateTask } from "./useTasks";
+import {
+  useCreateSubtask,
+  useCreateTask,
+  useDeleteTask,
+  useSubtasks,
+  useTask,
+  useTaskByKey,
+  useTasks,
+  useUpdateTask,
+} from "./useTasks";
 
 vi.mock("../api/tasks");
 
@@ -27,6 +36,7 @@ describe("useTasks", () => {
     vi.mocked(api.getTask).mockReset();
     vi.mocked(api.getTaskByKey).mockReset();
     vi.mocked(api.createTask).mockReset();
+    vi.mocked(api.createSubtask).mockReset();
     vi.mocked(api.updateTask).mockReset();
     vi.mocked(api.deleteTask).mockReset();
   });
@@ -37,7 +47,7 @@ describe("useTasks", () => {
     const { result } = renderHook(() => useTasks(), { wrapper: createWrapper().Wrapper });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(api.listTasks).toHaveBeenCalledWith(undefined, undefined);
+    expect(api.listTasks).toHaveBeenCalledWith(undefined, undefined, undefined, undefined);
   });
 
   it("passes the boardId filter through to listTasks", async () => {
@@ -45,7 +55,7 @@ describe("useTasks", () => {
 
     renderHook(() => useTasks("board-1"), { wrapper: createWrapper().Wrapper });
 
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("board-1", undefined));
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("board-1", undefined, undefined, undefined));
   });
 
   it("passes the priority filter through to listTasks", async () => {
@@ -53,7 +63,15 @@ describe("useTasks", () => {
 
     renderHook(() => useTasks(undefined, "high"), { wrapper: createWrapper().Wrapper });
 
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith(undefined, "high"));
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith(undefined, "high", undefined, undefined));
+  });
+
+  it("passes the epicId filter through to listTasks", async () => {
+    vi.mocked(api.listTasks).mockResolvedValue([]);
+
+    renderHook(() => useTasks(undefined, undefined, "epic-1"), { wrapper: createWrapper().Wrapper });
+
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith(undefined, undefined, "epic-1", undefined));
   });
 
   it("fetches a single task by id", async () => {
@@ -86,6 +104,38 @@ describe("useTasks", () => {
     renderHook(() => useTaskByKey(undefined), { wrapper: createWrapper().Wrapper });
 
     expect(api.getTaskByKey).not.toHaveBeenCalled();
+  });
+
+  it("passes a task id as the parentTaskId filter through useSubtasks", async () => {
+    vi.mocked(api.listTasks).mockResolvedValue([]);
+
+    renderHook(() => useSubtasks("task-1"), { wrapper: createWrapper().Wrapper });
+
+    await waitFor(() =>
+      expect(api.listTasks).toHaveBeenCalledWith(undefined, undefined, undefined, "task-1"),
+    );
+  });
+
+  it("creates a subtask under the given parent and invalidates tasks", async () => {
+    vi.mocked(api.createSubtask).mockResolvedValue({
+      id: "2",
+      title: "Subtask",
+      workspaceId: "ws-1",
+      columnId: "col-1",
+      key: "TP-2",
+      priority: "medium",
+      parentTaskId: "task-1",
+      createdAt: "",
+      updatedAt: "",
+    });
+
+    const { result } = renderHook(() => useCreateSubtask("task-1"), { wrapper: createWrapper().Wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ title: "Subtask" });
+    });
+
+    expect(api.createSubtask).toHaveBeenCalledWith("task-1", { title: "Subtask" });
   });
 
   it("invalidates tasks on a successful create", async () => {

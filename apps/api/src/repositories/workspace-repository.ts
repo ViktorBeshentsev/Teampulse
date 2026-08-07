@@ -7,10 +7,15 @@ export interface WorkspaceRepository {
   update(id: string, input: UpdateWorkspaceInput): Promise<Workspace | undefined>;
   remove(id: string): Promise<boolean>;
   /**
-   * Atomically reserves the next ticket number for this workspace and returns
-   * the formatted key (e.g. "TP-7"), or undefined if the workspace doesn't exist.
+   * Atomically reserves the next ticket number for this workspace, returning
+   * the raw workspace key + number (e.g. { workspaceKey: "TP", number: 7 }),
+   * or undefined if the workspace doesn't exist. Callers format the final
+   * key — regular tasks as `${workspaceKey}-${number}` ("TP-7"), epics as
+   * `${workspaceKey}-E${number}` ("TP-E7") — both drawing from the same
+   * counter, so numbers stay unique per workspace across tasks and epics,
+   * while an epic's key stays visually distinct.
    */
-  generateNextTicketKey(id: string): Promise<string | undefined>;
+  reserveNextTicketNumber(id: string): Promise<{ workspaceKey: string; number: number } | undefined>;
 }
 
 export class DuplicateWorkspaceKeyError extends Error {
@@ -77,13 +82,13 @@ export class InMemoryWorkspaceRepository implements WorkspaceRepository {
     return this.workspaces.delete(id);
   }
 
-  async generateNextTicketKey(id: string): Promise<string | undefined> {
+  async reserveNextTicketNumber(id: string): Promise<{ workspaceKey: string; number: number } | undefined> {
     const workspace = this.workspaces.get(id);
     if (!workspace) {
       return undefined;
     }
-    const key = `${workspace.key}-${workspace.nextTicketNumber}`;
+    const number = workspace.nextTicketNumber;
     workspace.nextTicketNumber += 1;
-    return key;
+    return { workspaceKey: workspace.key, number };
   }
 }

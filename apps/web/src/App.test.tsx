@@ -9,6 +9,7 @@ import * as notesApi from "./api/notes";
 import * as workspacesApi from "./api/workspaces";
 import * as boardsApi from "./api/boards";
 import * as boardColumnsApi from "./api/board-columns";
+import * as epicsApi from "./api/epics";
 import { useCurrentUser } from "./hooks/useAuth";
 
 vi.mock("./api/tasks");
@@ -17,6 +18,7 @@ vi.mock("./api/notes");
 vi.mock("./api/workspaces");
 vi.mock("./api/boards");
 vi.mock("./api/board-columns");
+vi.mock("./api/epics");
 vi.mock("./hooks/useAuth", async () => {
   const actual = await vi.importActual<typeof import("./hooks/useAuth")>("./hooks/useAuth");
   return {
@@ -51,6 +53,43 @@ describe("App", () => {
       { id: "col-1", boardId: "board-1", label: "Todo", position: 0, createdAt: "" },
     ]);
     vi.mocked(notesApi.listNotes).mockResolvedValue([]);
+    vi.mocked(epicsApi.listEpics).mockResolvedValue([]);
+  });
+
+  it("redirects /task/:taskId to the task's canonical board+ticket URL", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada Lovelace", email: "ada@example.com" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+    const task = {
+      id: "task-1",
+      title: "Write docs",
+      workspaceId: "ws-1",
+      columnId: "col-1",
+      key: "TP-1",
+      priority: "medium" as const,
+      createdAt: "",
+      updatedAt: "",
+    };
+    vi.mocked(api.getTask).mockResolvedValue(task);
+    vi.mocked(api.getTaskByKey).mockResolvedValue(task);
+    vi.mocked(api.getTaskBoard).mockResolvedValue({
+      id: "board-1",
+      workspaceId: "ws-1",
+      name: "Main",
+      type: "kanban",
+      position: 0,
+      createdAt: "",
+      updatedAt: "",
+    });
+    vi.mocked(workspacesApi.listWorkspaces).mockResolvedValue([
+      { id: "ws-1", name: "Acme Corp", key: "AC", createdAt: "", updatedAt: "" },
+    ]);
+
+    renderApp("/task/task-1");
+
+    expect(await screen.findByRole("heading", { name: "Write docs" })).toBeInTheDocument();
+    expect(screen.getByText("TP-1")).toBeInTheDocument();
   });
 
   it("redirects an unauthenticated visitor at / to /login", async () => {

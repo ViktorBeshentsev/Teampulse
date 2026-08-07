@@ -2,7 +2,10 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./components/layout/AppShell";
 import TopBarUserMenu from "./components/layout/TopBarUserMenu";
 import BoardPage from "./pages/BoardPage";
+import EpicDetailPage from "./pages/EpicDetailPage";
+import EpicsPage from "./pages/EpicsPage";
 import TaskDetailPage from "./pages/TaskDetailPage";
+import TaskRedirectPage from "./pages/TaskRedirectPage";
 import BoardRedirect from "./routes/BoardRedirect";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -35,6 +38,30 @@ function App() {
           element={
             <AppShell rightSlot={<TopBarUserMenu />}>
               <TaskDetailPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/workspace/:workspaceKey/epics"
+          element={
+            <AppShell rightSlot={<TopBarUserMenu />}>
+              <EpicsPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/workspace/:workspaceKey/epic/:epicKey"
+          element={
+            <AppShell rightSlot={<TopBarUserMenu />}>
+              <EpicDetailPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/task/:taskId"
+          element={
+            <AppShell rightSlot={<TopBarUserMenu />}>
+              <TaskRedirectPage />
             </AppShell>
           }
         />

@@ -60,6 +60,25 @@ describe("BoardTabs", () => {
     expect(screen.getByRole("button", { name: "Backlog" })).toBeInTheDocument();
   });
 
+  it("never renders a tab for a sprint-type board — those are reached only via the sidebar tree", async () => {
+    vi.mocked(boardsApi.listBoards).mockResolvedValue([
+      ...BOARDS,
+      {
+        id: "board-sprint",
+        workspaceId: "ws-1",
+        name: "2026Q1S1",
+        type: "sprint" as const,
+        position: 2,
+        createdAt: "",
+        updatedAt: "",
+      },
+    ]);
+    renderTabs();
+
+    await screen.findByRole("button", { name: "Main" });
+    expect(screen.queryByRole("button", { name: "2026Q1S1" })).not.toBeInTheDocument();
+  });
+
   it("navigates to the selected board's own workspace-key/board-name URL", async () => {
     const user = userEvent.setup();
     renderTabs();

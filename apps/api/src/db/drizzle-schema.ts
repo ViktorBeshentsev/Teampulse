@@ -1,4 +1,5 @@
-import { bigserial, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigserial, boolean, date, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Mirrors the DDL in ./schema.ts, which remains the source of truth for
 // migrations (run on every startup). This file exists purely to give
@@ -58,6 +59,28 @@ export const tasksTable = pgTable("tasks", {
   storyPoints: integer("story_points"),
   githubIssueNumber: integer("github_issue_number"),
   githubIssueUrl: text("github_issue_url"),
+  isEpic: boolean("is_epic").notNull(),
+  parentTaskId: uuid("parent_task_id").references((): AnyPgColumn => tasksTable.id),
+  epicId: uuid("epic_id").references((): AnyPgColumn => tasksTable.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+});
+
+export const sprintsTable = pgTable("sprints", {
+  id: uuid("id").primaryKey(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspacesTable.id),
+  boardId: uuid("board_id")
+    .notNull()
+    .references(() => boardsTable.id),
+  sprintIndex: integer("sprint_index").notNull(),
+  quarterLabel: text("quarter_label").notNull(),
+  sprintNumberInQuarter: integer("sprint_number_in_quarter").notNull(),
+  code: text("code").notNull(),
+  startDate: date("start_date", { mode: "string" }).notNull(),
+  endDate: date("end_date", { mode: "string" }).notNull(),
+  status: text("status").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
 });

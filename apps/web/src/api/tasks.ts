@@ -1,4 +1,4 @@
-import type { CreateTaskInput, Task, TaskPriority, UpdateTaskInput } from "@teampulse/shared";
+import type { Board, CreateSubtaskInput, CreateTaskInput, Task, TaskPriority, UpdateTaskInput } from "@teampulse/shared";
 
 async function parseResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -7,13 +7,24 @@ async function parseResponse<T>(res: Response): Promise<T> {
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
-export function listTasks(boardId?: string, priority?: TaskPriority): Promise<Task[]> {
+export function listTasks(
+  boardId?: string,
+  priority?: TaskPriority,
+  epicId?: string,
+  parentTaskId?: string,
+): Promise<Task[]> {
   const params = new URLSearchParams();
   if (boardId) {
     params.set("boardId", boardId);
   }
   if (priority) {
     params.set("priority", priority);
+  }
+  if (epicId) {
+    params.set("epicId", epicId);
+  }
+  if (parentTaskId) {
+    params.set("parentTaskId", parentTaskId);
   }
   const query = params.toString() ? `?${params.toString()}` : "";
   return fetch(`/tasks${query}`).then((res) => parseResponse<Task[]>(res));
@@ -25,6 +36,18 @@ export function getTask(id: string): Promise<Task> {
 
 export function getTaskByKey(key: string): Promise<Task> {
   return fetch(`/tasks/key/${encodeURIComponent(key)}`).then((res) => parseResponse<Task>(res));
+}
+
+export function getTaskBoard(id: string): Promise<Board> {
+  return fetch(`/tasks/${id}/board`).then((res) => parseResponse<Board>(res));
+}
+
+export function createSubtask(parentTaskId: string, input: CreateSubtaskInput): Promise<Task> {
+  return fetch(`/tasks/${parentTaskId}/subtasks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  }).then((res) => parseResponse<Task>(res));
 }
 
 export function createTask(input: CreateTaskInput): Promise<Task> {

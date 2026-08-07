@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BOARD_TYPES, TASK_PRIORITIES, TASK_STATUSES } from "./types.js";
+import { BOARD_TYPES, SPRINT_STATUSES, TASK_PRIORITIES, TASK_STATUSES, USER_CREATABLE_BOARD_TYPES } from "./types.js";
 
 export const taskStatusSchema = z.enum(TASK_STATUSES);
 
@@ -39,10 +39,45 @@ export const updateTaskSchema = z
     // entirely by JSON.stringify, so undefined alone can't carry a "clear"
     // instruction over the wire.
     storyPoints: storyPointsSchema.nullable().optional(),
+    // Same omit-vs-null convention — explicit null clears a task's Epic link.
+    epicId: z.string().uuid().nullable().optional(),
   })
   .refine((obj) => Object.keys(obj).length > 0, {
     message: "At least one field must be provided",
   });
+
+// Epics are minimal by design — no priority/assignee/story points (an epic
+// never has story points, per product decision).
+export const createEpicSchema = z.object({
+  title: z.string().min(1),
+  description: z.string().min(1).optional(),
+});
+
+export type CreateEpicInput = z.infer<typeof createEpicSchema>;
+
+// columnId is optional — defaults to the parent task's own column server-side
+// (apps/api/src/routes/subtasks.ts) if omitted.
+export const createSubtaskSchema = z.object({
+  title: z.string().min(1),
+  description: z.string().min(1).optional(),
+  assigneeId: z.string().uuid().optional(),
+  columnId: z.string().uuid().optional(),
+  priority: taskPrioritySchema.optional(),
+  storyPoints: storyPointsSchema.optional(),
+});
+
+export type CreateSubtaskInput = z.infer<typeof createSubtaskSchema>;
+
+export const sprintStatusSchema = z.enum(SPRINT_STATUSES);
+
+// "planned" is never a client-facing PATCH target — it's only the creation
+// default and the internal auto-completion fallback never routes through
+// this schema.
+export const updateSprintStatusSchema = z.object({
+  status: z.enum(["active", "completed"]),
+});
+
+export type UpdateSprintStatusInput = z.infer<typeof updateSprintStatusSchema>;
 
 export const userSchema = z.object({
   id: z.string().uuid(),
@@ -92,9 +127,14 @@ export const updateWorkspaceSchema = z
 
 export const boardTypeSchema = z.enum(BOARD_TYPES);
 
+// "sprint" boards are never user-creatable through this endpoint — only the
+// internal sprint-provisioning service creates them (bypassing this schema
+// entirely, since it's server code, not parsing untrusted JSON).
+export const userCreatableBoardTypeSchema = z.enum(USER_CREATABLE_BOARD_TYPES);
+
 export const createBoardSchema = z.object({
   name: z.string().min(1),
-  type: boardTypeSchema.optional(),
+  type: userCreatableBoardTypeSchema.optional(),
 });
 
 export const updateBoardSchema = z

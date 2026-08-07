@@ -2,9 +2,14 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BoardColumn as BoardColumnType, Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
 import { useCreateGithubIssue, usePrStatus } from "../hooks/useGithubIntegration";
 import BoardColumn from "./BoardColumn";
+
+vi.mock("../hooks/useTasks", () => ({
+  useTask: vi.fn(),
+}));
 
 vi.mock("../hooks/useUsers", () => ({
   useUsers: vi.fn(),
@@ -33,6 +38,7 @@ describe("BoardColumn", () => {
 
   beforeEach(() => {
     onOpenTask.mockReset();
+    vi.mocked(useTask).mockReturnValue({ data: undefined } as ReturnType<typeof useTask>);
     vi.mocked(useUsers).mockReturnValue({
       data: [{ id: "u1", name: "Alice", email: "alice@example.com" }],
     } as ReturnType<typeof useUsers>);

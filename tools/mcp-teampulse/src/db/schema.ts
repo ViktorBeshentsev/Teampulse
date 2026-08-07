@@ -112,6 +112,39 @@ export const SCHEMA_SQL = `
   ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_column_id_fkey;
   ALTER TABLE tasks ADD CONSTRAINT tasks_column_id_fkey
     FOREIGN KEY (column_id) REFERENCES board_columns(id) ON DELETE CASCADE;
+
+  -- Epics ("is_epic" tasks rows, columnId always null), Subtasks
+  -- (parent_task_id), and a task's optional Epic link — see
+  -- packages/shared/src/types.ts for the public Task shape.
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS is_epic BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS parent_task_id UUID REFERENCES tasks(id) ON DELETE CASCADE;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS epic_id UUID REFERENCES tasks(id) ON DELETE SET NULL;
+
+  CREATE INDEX IF NOT EXISTS tasks_parent_task_id_idx ON tasks (parent_task_id);
+  CREATE INDEX IF NOT EXISTS tasks_epic_id_idx ON tasks (epic_id);
+  CREATE INDEX IF NOT EXISTS tasks_is_epic_idx ON tasks (is_epic);
+
+  -- Sprints: a real, dated iteration on top of a Board (type 'sprint',
+  -- see packages/shared/src/types.ts). Owned by apps/api; mirrored here only
+  -- so this package can safely be the first process to connect.
+  CREATE TABLE IF NOT EXISTS sprints (
+    id UUID PRIMARY KEY,
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    board_id UUID NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    sprint_index INTEGER NOT NULL,
+    quarter_label TEXT NOT NULL,
+    sprint_number_in_quarter INTEGER NOT NULL,
+    code TEXT NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    status TEXT NOT NULL DEFAULT 'planned',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE UNIQUE INDEX IF NOT EXISTS sprints_workspace_index_idx ON sprints (workspace_id, sprint_index);
+  CREATE UNIQUE INDEX IF NOT EXISTS sprints_board_id_idx ON sprints (board_id);
+  CREATE INDEX IF NOT EXISTS sprints_workspace_id_idx ON sprints (workspace_id);
 `;
 
 export async function runMigrations(pool: pg.Pool): Promise<void> {

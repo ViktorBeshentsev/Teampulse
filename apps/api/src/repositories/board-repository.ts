@@ -1,9 +1,20 @@
-import type { Board, CreateBoardInput, UpdateBoardInput } from "@teampulse/shared";
+import type { Board, BoardType, UpdateBoardInput } from "@teampulse/shared";
+
+// Repository-level input, distinct from the wire-level CreateBoardInput —
+// that one's `type` is narrowed to the user-creatable subset
+// (userCreatableBoardTypeSchema, "kanban" | "backlog") so a client can never
+// POST a "sprint" board; internal callers (services/sprint-service.ts) need
+// the full BoardType to provision sprint boards, which never go through
+// that Zod schema at all (they're server code, not parsing untrusted JSON).
+export interface CreateBoardRepositoryInput {
+  name: string;
+  type?: BoardType;
+}
 
 export interface BoardRepository {
   listByWorkspace(workspaceId: string): Promise<Board[]>;
   get(id: string): Promise<Board | undefined>;
-  create(workspaceId: string, input: CreateBoardInput): Promise<Board>;
+  create(workspaceId: string, input: CreateBoardRepositoryInput): Promise<Board>;
   update(id: string, input: UpdateBoardInput): Promise<Board | undefined>;
   remove(id: string): Promise<boolean>;
 }
@@ -21,7 +32,7 @@ export class InMemoryBoardRepository implements BoardRepository {
     return this.boards.get(id);
   }
 
-  async create(workspaceId: string, input: CreateBoardInput): Promise<Board> {
+  async create(workspaceId: string, input: CreateBoardRepositoryInput): Promise<Board> {
     const position = (await this.listByWorkspace(workspaceId)).length;
     const now = new Date().toISOString();
     const board: Board = {

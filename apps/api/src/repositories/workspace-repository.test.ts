@@ -77,18 +77,18 @@ describe("InMemoryWorkspaceRepository", () => {
     expect(await repo.list()).toEqual([]);
   });
 
-  it("generates sequential ticket keys per workspace", async () => {
+  it("reserves sequential ticket numbers per workspace", async () => {
     const repo = new InMemoryWorkspaceRepository();
     const workspace = await repo.create({ name: "TeamPulse", key: "TP" });
 
-    expect(await repo.generateNextTicketKey(workspace.id)).toBe("TP-1");
-    expect(await repo.generateNextTicketKey(workspace.id)).toBe("TP-2");
-    expect(await repo.generateNextTicketKey(workspace.id)).toBe("TP-3");
+    expect(await repo.reserveNextTicketNumber(workspace.id)).toEqual({ workspaceKey: "TP", number: 1 });
+    expect(await repo.reserveNextTicketNumber(workspace.id)).toEqual({ workspaceKey: "TP", number: 2 });
+    expect(await repo.reserveNextTicketNumber(workspace.id)).toEqual({ workspaceKey: "TP", number: 3 });
   });
 
-  it("returns undefined when generating a ticket key for a missing workspace", async () => {
+  it("returns undefined when reserving a ticket number for a missing workspace", async () => {
     const repo = new InMemoryWorkspaceRepository();
-    expect(await repo.generateNextTicketKey("missing")).toBeUndefined();
+    expect(await repo.reserveNextTicketNumber("missing")).toBeUndefined();
   });
 
   it("keeps ticket sequences independent across workspaces", async () => {
@@ -96,8 +96,8 @@ describe("InMemoryWorkspaceRepository", () => {
     const a = await repo.create({ name: "A", key: "AAA" });
     const b = await repo.create({ name: "B", key: "BBB" });
 
-    expect(await repo.generateNextTicketKey(a.id)).toBe("AAA-1");
-    expect(await repo.generateNextTicketKey(b.id)).toBe("BBB-1");
-    expect(await repo.generateNextTicketKey(a.id)).toBe("AAA-2");
+    expect(await repo.reserveNextTicketNumber(a.id)).toEqual({ workspaceKey: "AAA", number: 1 });
+    expect(await repo.reserveNextTicketNumber(b.id)).toEqual({ workspaceKey: "BBB", number: 1 });
+    expect(await repo.reserveNextTicketNumber(a.id)).toEqual({ workspaceKey: "AAA", number: 2 });
   });
 });

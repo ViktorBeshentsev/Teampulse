@@ -4,13 +4,7 @@ import { createBoardSchema, updateBoardSchema } from "@teampulse/shared";
 import { requireAuth } from "../auth/require-auth.js";
 import type { BoardColumnRepository } from "../repositories/board-column-repository.js";
 import type { BoardRepository } from "../repositories/board-repository.js";
-
-// Every board needs at least one column so tasks.column_id stays satisfiable
-// the moment it's created — a Kanban board gets the same 4 default statuses
-// as the auto-created "Main" board (routes/workspaces.ts), a Backlog board
-// gets a single implicit column that never surfaces in the UI.
-const DEFAULT_KANBAN_COLUMN_LABELS = ["Todo", "In Progress", "Review", "Done"];
-const DEFAULT_BACKLOG_COLUMN_LABELS = ["Backlog"];
+import { createBoardWithDefaultColumns } from "../services/board-provisioning.js";
 
 export async function boardRoutes(
   app: FastifyInstance,
@@ -35,11 +29,11 @@ export async function boardRoutes(
     const { workspaceId } = request.params as { workspaceId: string };
     try {
       const input = createBoardSchema.parse(request.body);
-      const board = await repository.create(workspaceId, input);
-      const columnLabels = board.type === "backlog" ? DEFAULT_BACKLOG_COLUMN_LABELS : DEFAULT_KANBAN_COLUMN_LABELS;
-      for (const label of columnLabels) {
-        await boardColumnRepository.create(board.id, { label });
-      }
+      const board = await createBoardWithDefaultColumns(
+        { boardRepository: repository, boardColumnRepository },
+        workspaceId,
+        input,
+      );
       return reply.status(201).send(board);
     } catch (error) {
       return handleZodError(error, reply);
@@ -50,6 +44,16 @@ export async function boardRoutes(
     const { id } = request.params as { id: string };
     try {
       const input = updateBoardSchema.parse(request.body);
+      const existing = await repository.get(id);
+      if (!existing) {
+        return reply.status(404).send({ error: "Board not found" });
+      }
+      // A sprint board's name IS its code — the sidebar tree and
+      // useResolvedBoard's URL resolution both depend on board.name staying
+      // exactly equal to the paired sprints row's code forever.
+      if (existing.type === "sprint") {
+        return reply.status(409).send({ error: "Sprint boards cannot be renamed or repositioned directly" });
+      }
       const board = await repository.update(id, input);
       if (!board) {
         return reply.status(404).send({ error: "Board not found" });
@@ -62,6 +66,13 @@ export async function boardRoutes(
 
   app.delete("/boards/:id", { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    const existing = await repository.get(id);
+    if (!existing) {
+      return reply.status(404).send({ error: "Board not found" });
+    }
+    if (existing.type === "sprint") {
+      return reply.status(409).send({ error: "Sprint boards cannot be deleted" });
+    }
     const removed = await repository.remove(id);
     if (!removed) {
       return reply.status(404).send({ error: "Board not found" });

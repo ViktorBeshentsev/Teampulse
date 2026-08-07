@@ -99,7 +99,7 @@ export class PostgresWorkspaceRepository implements WorkspaceRepository {
     return rows.length > 0;
   }
 
-  async generateNextTicketKey(id: string): Promise<string | undefined> {
+  async reserveNextTicketNumber(id: string): Promise<{ workspaceKey: string; number: number } | undefined> {
     // A single atomic UPDATE ... RETURNING — Postgres's row-level locking
     // serializes concurrent calls, so each gets a distinct ticket number with
     // no separate SELECT-then-UPDATE race window.
@@ -111,6 +111,6 @@ export class PostgresWorkspaceRepository implements WorkspaceRepository {
     if (!row) {
       return undefined;
     }
-    return `${row.key}-${row.nextTicketNumber - 1}`;
+    return { workspaceKey: row.key, number: row.nextTicketNumber - 1 };
   }
 }

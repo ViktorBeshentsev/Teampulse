@@ -4,9 +4,17 @@ import type { CreateTaskInput, Task, TaskPriority, UpdateTaskInput } from "@team
 // workspaceId and key are always server-derived (from the column's board and
 // the workspace's atomic ticket counter — see routes/tasks.ts), never
 // client-supplied. Same split as CreateNoteRepositoryInput/CreateNoteInput.
-export interface CreateTaskRepositoryInput extends CreateTaskInput {
+export interface CreateTaskRepositoryInput extends Omit<CreateTaskInput, "columnId"> {
   workspaceId: string;
   key: string;
+  // Optional here (unlike the wire-level CreateTaskInput, where it's
+  // required) — an epic never has one.
+  columnId?: string;
+  // Route-derived, never client-supplied at the wire level — set by
+  // routes/epics.ts (isEpic: true, no columnId) and routes/subtasks.ts
+  // (parentTaskId), respectively. Defaults to isEpic: false otherwise.
+  isEpic?: boolean;
+  parentTaskId?: string;
 }
 
 export interface TaskListFilters {
@@ -14,6 +22,9 @@ export interface TaskListFilters {
   columnId?: string;
   columnIds?: string[];
   priority?: TaskPriority;
+  isEpic?: boolean;
+  epicId?: string;
+  parentTaskId?: string;
 }
 
 export interface TaskRepository {
@@ -35,8 +46,11 @@ export class InMemoryTaskRepository implements TaskRepository {
       (task) =>
         (!filters.workspaceId || task.workspaceId === filters.workspaceId) &&
         (!filters.columnId || task.columnId === filters.columnId) &&
-        (!filters.columnIds || filters.columnIds.includes(task.columnId)) &&
-        (!filters.priority || task.priority === filters.priority),
+        (!filters.columnIds || (task.columnId && filters.columnIds.includes(task.columnId))) &&
+        (!filters.priority || task.priority === filters.priority) &&
+        (filters.isEpic === undefined || task.isEpic === filters.isEpic) &&
+        (!filters.epicId || task.epicId === filters.epicId) &&
+        (!filters.parentTaskId || task.parentTaskId === filters.parentTaskId),
     );
   }
 
@@ -60,6 +74,8 @@ export class InMemoryTaskRepository implements TaskRepository {
       key: input.key,
       priority: input.priority ?? "medium",
       storyPoints: input.storyPoints,
+      isEpic: input.isEpic ?? false,
+      parentTaskId: input.parentTaskId,
       createdAt: now,
       updatedAt: now,
     };
@@ -75,7 +91,7 @@ export class InMemoryTaskRepository implements TaskRepository {
     const updated: Task = {
       ...existing,
       ...input,
-      // Explicit `null` clears story points/assignee; an absent key
+      // Explicit `null` clears story points/assignee/epic; an absent key
       // (undefined) means "don't touch it" and keeps the existing value.
       storyPoints:
         input.storyPoints === null
@@ -83,6 +99,7 @@ export class InMemoryTaskRepository implements TaskRepository {
           : (input.storyPoints ?? existing.storyPoints),
       assigneeId:
         input.assigneeId === null ? undefined : (input.assigneeId ?? existing.assigneeId),
+      epicId: input.epicId === null ? undefined : (input.epicId ?? existing.epicId),
       updatedAt: new Date().toISOString(),
     };
     this.tasks.set(id, updated);

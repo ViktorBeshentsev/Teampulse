@@ -13,8 +13,9 @@ async function buildApp() {
   await app.register(cookie);
   await app.register(jwt, { secret: "test-secret", cookie: { cookieName: "token", signed: false } });
   const boardColumnRepository = new InMemoryBoardColumnRepository();
-  await boardRoutes(app, new InMemoryBoardRepository(), boardColumnRepository);
-  return { app, boardColumnRepository };
+  const boardRepository = new InMemoryBoardRepository();
+  await boardRoutes(app, boardRepository, boardColumnRepository);
+  return { app, boardColumnRepository, boardRepository };
 }
 
 function authCookies(app: Awaited<ReturnType<typeof buildApp>>["app"]) {
@@ -24,9 +25,10 @@ function authCookies(app: Awaited<ReturnType<typeof buildApp>>["app"]) {
 describe("board routes", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
   let boardColumnRepository: Awaited<ReturnType<typeof buildApp>>["boardColumnRepository"];
+  let boardRepository: Awaited<ReturnType<typeof buildApp>>["boardRepository"];
 
   beforeEach(async () => {
-    ({ app, boardColumnRepository } = await buildApp());
+    ({ app, boardColumnRepository, boardRepository } = await buildApp());
   });
 
   it("creates and lists boards for a workspace, defaulting to kanban", async () => {
@@ -91,6 +93,16 @@ describe("board routes", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it("rejects type 'sprint' — only the internal sprint-provisioning service creates those", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: `/workspaces/${WORKSPACE_ID}/boards`,
+      cookies: authCookies(app),
+      payload: { name: "2026Q1S1", type: "sprint" },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
   it("returns 401 when creating a board without authentication", async () => {
     const res = await app.inject({
       method: "POST",
@@ -122,6 +134,18 @@ describe("board routes", () => {
     });
     expect(patchRes.statusCode).toBe(200);
     expect(patchRes.json()).toMatchObject({ name: "Renamed", position: 2 });
+  });
+
+  it("rejects renaming/repositioning a sprint board — its name is its sprint code", async () => {
+    const sprintBoard = await boardRepository.create(WORKSPACE_ID, { name: "2026Q1S1", type: "sprint" });
+
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/boards/${sprintBoard.id}`,
+      cookies: authCookies(app),
+      payload: { name: "Renamed" },
+    });
+    expect(res.statusCode).toBe(409);
   });
 
   it("returns 404 when renaming a missing board", async () => {
@@ -161,6 +185,13 @@ describe("board routes", () => {
 
     const getRes = await app.inject({ method: "GET", url: `/boards/${id}` });
     expect(getRes.statusCode).toBe(404);
+  });
+
+  it("rejects deleting a sprint board", async () => {
+    const sprintBoard = await boardRepository.create(WORKSPACE_ID, { name: "2026Q1S1", type: "sprint" });
+
+    const res = await app.inject({ method: "DELETE", url: `/boards/${sprintBoard.id}`, cookies: authCookies(app) });
+    expect(res.statusCode).toBe(409);
   });
 
   it("returns 404 when deleting a missing board", async () => {

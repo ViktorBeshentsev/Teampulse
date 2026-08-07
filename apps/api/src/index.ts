@@ -12,14 +12,17 @@ import { loadGithubConfig, RestGithubClient } from "./github/client.js";
 import { PostgresBoardColumnRepository } from "./repositories/postgres-board-column-repository.js";
 import { PostgresBoardRepository } from "./repositories/postgres-board-repository.js";
 import { PostgresNoteRepository } from "./repositories/postgres-note-repository.js";
+import { PostgresSprintRepository } from "./repositories/postgres-sprint-repository.js";
 import { PostgresTaskRepository } from "./repositories/postgres-task-repository.js";
 import { PostgresUserRepository } from "./repositories/postgres-user-repository.js";
 import { PostgresWorkspaceRepository } from "./repositories/postgres-workspace-repository.js";
 import { authRoutes } from "./routes/auth.js";
 import { boardColumnRoutes } from "./routes/board-columns.js";
 import { boardRoutes } from "./routes/boards.js";
+import { epicRoutes } from "./routes/epics.js";
 import { githubRoutes } from "./routes/github.js";
 import { noteRoutes } from "./routes/notes.js";
+import { sprintRoutes } from "./routes/sprints.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { uploadRoutes } from "./routes/uploads.js";
 import { userRoutes } from "./routes/users.js";
@@ -37,6 +40,7 @@ const noteRepository = new PostgresNoteRepository(pool);
 const workspaceRepository = new PostgresWorkspaceRepository(pool);
 const boardRepository = new PostgresBoardRepository(pool);
 const boardColumnRepository = new PostgresBoardColumnRepository(pool);
+const sprintRepository = new PostgresSprintRepository(pool);
 const github = new RestGithubClient(loadGithubConfig());
 
 await app.register(cookie);
@@ -64,6 +68,8 @@ await authRoutes(app, userRepository);
 await workspaceRoutes(app, workspaceRepository, taskRepository, boardRepository, boardColumnRepository);
 await boardRoutes(app, boardRepository, boardColumnRepository);
 await boardColumnRoutes(app, boardColumnRepository, taskRepository);
+await epicRoutes(app, taskRepository, workspaceRepository);
+await sprintRoutes(app, { sprintRepository, boardRepository, boardColumnRepository });
 await uploadRoutes(app, uploadConfig);
 
 app.listen({ port: 3001, host: "0.0.0.0" }, (err, address) => {

@@ -82,22 +82,22 @@ describe("PostgresWorkspaceRepository", () => {
     expect(rows).toHaveLength(0);
   });
 
-  it("generates sequential ticket keys atomically", async () => {
+  it("reserves sequential ticket numbers atomically", async () => {
     const workspace = await repo.create({ name: "TeamPulse", key: "TP" });
 
-    expect(await repo.generateNextTicketKey(workspace.id)).toBe("TP-1");
-    expect(await repo.generateNextTicketKey(workspace.id)).toBe("TP-2");
+    expect(await repo.reserveNextTicketNumber(workspace.id)).toEqual({ workspaceKey: "TP", number: 1 });
+    expect(await repo.reserveNextTicketNumber(workspace.id)).toEqual({ workspaceKey: "TP", number: 2 });
 
     // Concurrent calls must never hand out the same number.
     const [a, b, c] = await Promise.all([
-      repo.generateNextTicketKey(workspace.id),
-      repo.generateNextTicketKey(workspace.id),
-      repo.generateNextTicketKey(workspace.id),
+      repo.reserveNextTicketNumber(workspace.id),
+      repo.reserveNextTicketNumber(workspace.id),
+      repo.reserveNextTicketNumber(workspace.id),
     ]);
-    expect(new Set([a, b, c]).size).toBe(3);
+    expect(new Set([a, b, c].map((r) => r?.number)).size).toBe(3);
   });
 
-  it("returns undefined when generating a ticket key for a missing workspace", async () => {
-    expect(await repo.generateNextTicketKey("00000000-0000-0000-0000-000000000000")).toBeUndefined();
+  it("returns undefined when reserving a ticket number for a missing workspace", async () => {
+    expect(await repo.reserveNextTicketNumber("00000000-0000-0000-0000-000000000000")).toBeUndefined();
   });
 });

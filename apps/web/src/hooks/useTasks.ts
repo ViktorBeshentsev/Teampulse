@@ -1,32 +1,49 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateTaskInput, Task, TaskPriority, UpdateTaskInput } from "@teampulse/shared";
-import { createTask, deleteTask, getTask, getTaskByKey, listTasks, updateTask } from "../api/tasks";
+import type { CreateSubtaskInput, CreateTaskInput, Task, TaskPriority, UpdateTaskInput } from "@teampulse/shared";
+import {
+  createSubtask,
+  createTask,
+  deleteTask,
+  getTask,
+  getTaskBoard,
+  getTaskByKey,
+  listTasks,
+  updateTask,
+} from "../api/tasks";
 
-const tasksKey = (boardId?: string, priority?: TaskPriority) =>
-  ["tasks", boardId ?? "all", priority ?? "all"] as const;
+const tasksKey = (boardId?: string, priority?: TaskPriority, epicId?: string, parentTaskId?: string) =>
+  ["tasks", boardId ?? "all", priority ?? "all", epicId ?? "all", parentTaskId ?? "all"] as const;
 
 // Deliberately not nested under "tasks" — useUpdateTask's optimistic patch
 // matches every ["tasks", ...] query as a Task[] and .map()s over it; a
 // single-task cache entry holding a plain Task would break that.
 const taskKey = (id: string) => ["task", id] as const;
 
-// input.storyPoints/assigneeId: undefined means "not part of this patch"
-// (keep t's value via spread); explicit null means "clear it" — normalize
-// to undefined so the optimistic Task stays type-correct.
+// input.storyPoints/assigneeId/epicId: undefined means "not part of this
+// patch" (keep t's value via spread); explicit null means "clear it" —
+// normalize to undefined so the optimistic Task stays type-correct.
 function applyPatch(t: Task, input: UpdateTaskInput): Task {
   return {
     ...t,
     ...input,
     storyPoints: input.storyPoints === null ? undefined : (input.storyPoints ?? t.storyPoints),
     assigneeId: input.assigneeId === null ? undefined : (input.assigneeId ?? t.assigneeId),
+    epicId: input.epicId === null ? undefined : (input.epicId ?? t.epicId),
   };
 }
 
-export function useTasks(boardId?: string, priority?: TaskPriority) {
+export function useTasks(boardId?: string, priority?: TaskPriority, epicId?: string, parentTaskId?: string) {
   return useQuery({
-    queryKey: tasksKey(boardId, priority),
-    queryFn: () => listTasks(boardId, priority),
+    queryKey: tasksKey(boardId, priority, epicId, parentTaskId),
+    queryFn: () => listTasks(boardId, priority, epicId, parentTaskId),
   });
+}
+
+// A task's subtasks — sharing the ["tasks", ...] cache prefix (not its own
+// top-level key) so useUpdateTask's optimistic patch keeps this list in sync
+// when a subtask's own fields (assignee, priority, status, ...) change.
+export function useSubtasks(taskId?: string) {
+  return useTasks(undefined, undefined, undefined, taskId);
 }
 
 export function useTask(taskId?: string) {
@@ -50,10 +67,31 @@ export function useTaskByKey(key?: string) {
   });
 }
 
+// Resolves a task's Board without already knowing it — used by the generic
+// /task/:taskId redirect page (TaskRedirectPage) to build the canonical
+// board+ticket URL from just a task id.
+export function useTaskBoard(taskId?: string) {
+  return useQuery({
+    queryKey: ["taskBoard", taskId ?? ""],
+    queryFn: () => getTaskBoard(taskId!),
+    enabled: Boolean(taskId),
+  });
+}
+
 export function useCreateTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateTaskInput) => createTask(input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
+export function useCreateSubtask(parentTaskId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateSubtaskInput) => createSubtask(parentTaskId, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
     },

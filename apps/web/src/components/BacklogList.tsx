@@ -1,6 +1,7 @@
 import type { Task } from "@teampulse/shared";
 import { useUsers } from "../hooks/useUsers";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
+import SubtaskParentHeader from "./SubtaskParentHeader";
 
 interface BacklogListProps {
   tasks: Task[];
@@ -45,33 +46,36 @@ function BacklogList({ tasks, onOpenTask }: BacklogListProps) {
                 onOpenTask(task.key);
               }
             }}
-            className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-slate-50"
+            className="flex cursor-pointer flex-col gap-1 px-3 py-2.5 hover:bg-slate-50"
           >
-            <span className="whitespace-nowrap text-xs font-semibold text-slate-400">{task.key}</span>
-            <span className="flex-1 truncate text-sm font-medium text-ink">{task.title}</span>
-            <span
-              className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium capitalize ${PRIORITY_BADGE_CLASSES[task.priority]}`}
-            >
-              {task.priority}
-            </span>
-            {task.storyPoints !== undefined && (
+            <SubtaskParentHeader parentTaskId={task.parentTaskId} />
+            <div className="flex items-center gap-3">
+              <span className="whitespace-nowrap text-xs font-semibold text-slate-400">{task.key}</span>
+              <span className="flex-1 truncate text-sm font-medium text-ink">{task.title}</span>
               <span
-                className="whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 border border-slate-300"
-                title="Story points"
+                className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium capitalize ${PRIORITY_BADGE_CLASSES[task.priority]}`}
               >
-                {task.storyPoints} pts
+                {task.priority}
               </span>
-            )}
-            {name ? (
-              <span
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-light/40 text-xs font-semibold text-primary-dark"
-                title={name}
-              >
-                {initials(name)}
-              </span>
-            ) : (
-              <span className="whitespace-nowrap text-xs text-slate-400">Unassigned</span>
-            )}
+              {task.storyPoints !== undefined && (
+                <span
+                  className="whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 border border-slate-300"
+                  title="Story points"
+                >
+                  {task.storyPoints} pts
+                </span>
+              )}
+              {name ? (
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-light/40 text-xs font-semibold text-primary-dark"
+                  title={name}
+                >
+                  {initials(name)}
+                </span>
+              ) : (
+                <span className="whitespace-nowrap text-xs text-slate-400">Unassigned</span>
+              )}
+            </div>
           </div>
         );
       })}

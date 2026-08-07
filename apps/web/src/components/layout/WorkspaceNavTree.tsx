@@ -1,0 +1,45 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import SprintTree from "./SprintTree";
+
+interface WorkspaceNavTreeProps {
+  workspaceId: string;
+  workspaceKey: string;
+}
+
+// Rendered under a workspace row in Sidebar.tsx when it's expanded — two
+// sibling entries: "Epics" (a plain navigation link) and "Sprints" (its own
+// expand/collapse, revealing SprintTree).
+function WorkspaceNavTree({ workspaceId, workspaceKey }: WorkspaceNavTreeProps) {
+  const navigate = useNavigate();
+  const [isSprintsExpanded, setIsSprintsExpanded] = useState(false);
+
+  return (
+    <div className="ml-5 flex flex-col gap-0.5 border-l border-white/10 pl-2">
+      <button
+        type="button"
+        onClick={() => navigate(`/workspace/${encodeURIComponent(workspaceKey)}/epics`)}
+        className="rounded px-2 py-1 text-left text-xs font-medium text-white/60 hover:bg-white/5 hover:text-white"
+      >
+        Epics
+      </button>
+      <button
+        type="button"
+        aria-expanded={isSprintsExpanded}
+        onClick={() => setIsSprintsExpanded((prev) => !prev)}
+        className="flex items-center gap-1 rounded px-2 py-1 text-left text-xs font-medium text-white/60 hover:bg-white/5 hover:text-white"
+      >
+        {isSprintsExpanded ? (
+          <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+        ) : (
+          <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+        )}
+        Sprints
+      </button>
+      {isSprintsExpanded && <SprintTree workspaceId={workspaceId} workspaceKey={workspaceKey} />}
+    </div>
+  );
+}
+
+export default WorkspaceNavTree;

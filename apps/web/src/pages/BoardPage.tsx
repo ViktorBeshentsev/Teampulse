@@ -12,6 +12,7 @@ import BoardTabs from "../components/BoardTabs";
 import KanbanBoard from "../components/KanbanBoard";
 import BacklogList from "../components/BacklogList";
 import CreateTaskModal from "../components/CreateTaskModal";
+import SprintHeader from "../components/SprintHeader";
 import { sortTasks } from "../sortTasks";
 import { LAST_BOARD_STORAGE_KEY, LAST_WORKSPACE_STORAGE_KEY } from "../routes/boardStorage";
 
@@ -60,7 +61,11 @@ function BoardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <BoardTabs workspaceId={workspace.id} workspaceKey={workspace.key} activeBoardId={board.id} />
+      {board.type === "sprint" ? (
+        <SprintHeader board={board} />
+      ) : (
+        <BoardTabs workspaceId={workspace.id} workspaceKey={workspace.key} activeBoardId={board.id} />
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex flex-wrap items-center gap-3">

@@ -1,9 +1,9 @@
 import type pg from "pg";
 import { asc, count, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { Board, BoardType, CreateBoardInput, UpdateBoardInput } from "@teampulse/shared";
+import type { Board, BoardType, UpdateBoardInput } from "@teampulse/shared";
 import { boardsTable } from "../db/drizzle-schema.js";
-import type { BoardRepository } from "./board-repository.js";
+import type { BoardRepository, CreateBoardRepositoryInput } from "./board-repository.js";
 
 type BoardRow = typeof boardsTable.$inferSelect;
 
@@ -40,7 +40,7 @@ export class PostgresBoardRepository implements BoardRepository {
     return row ? mapRow(row) : undefined;
   }
 
-  async create(workspaceId: string, input: CreateBoardInput): Promise<Board> {
+  async create(workspaceId: string, input: CreateBoardRepositoryInput): Promise<Board> {
     const [{ value: existingCount }] = await this.db
       .select({ value: count() })
       .from(boardsTable)

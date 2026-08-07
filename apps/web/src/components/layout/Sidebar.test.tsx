@@ -31,6 +31,15 @@ function renderSidebar(initialPath = "/workspace/AC/board/Main") {
             }
           />
           <Route
+            path="/workspace/:workspaceKey/epics"
+            element={
+              <>
+                <Sidebar />
+                <RouteMarker />
+              </>
+            }
+          />
+          <Route
             path="/"
             element={
               <>
@@ -131,5 +140,41 @@ describe("Sidebar", () => {
     await user.click(screen.getByRole("button", { name: 'Delete workspace "Acme Corp"' }));
 
     expect(await screen.findByTestId("route-marker")).toHaveTextContent("home");
+  });
+
+  it("expands a workspace to reveal Epics/Sprints without navigating away, independent of the label button", async () => {
+    const user = userEvent.setup();
+    renderSidebar();
+    await screen.findByRole("button", { name: "Acme Corp" });
+
+    await user.click(screen.getByRole("button", { name: 'Expand workspace "Acme Corp"' }));
+
+    expect(screen.getByRole("button", { name: "Epics" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sprints" })).toBeInTheDocument();
+    // Still on the original route — expanding is not the same as selecting.
+    expect(screen.getByTestId("route-marker")).toHaveTextContent("AC");
+  });
+
+  it("collapses back when the chevron is clicked again", async () => {
+    const user = userEvent.setup();
+    renderSidebar();
+    await screen.findByRole("button", { name: "Acme Corp" });
+
+    await user.click(screen.getByRole("button", { name: 'Expand workspace "Acme Corp"' }));
+    expect(screen.getByRole("button", { name: "Epics" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: 'Collapse workspace "Acme Corp"' }));
+    expect(screen.queryByRole("button", { name: "Epics" })).not.toBeInTheDocument();
+  });
+
+  it("navigates to the workspace's Epics page when clicked", async () => {
+    const user = userEvent.setup();
+    renderSidebar();
+    await screen.findByRole("button", { name: "Acme Corp" });
+
+    await user.click(screen.getByRole("button", { name: 'Expand workspace "Acme Corp"' }));
+    await user.click(screen.getByRole("button", { name: "Epics" }));
+
+    expect(await screen.findByTestId("route-marker")).toHaveTextContent("AC");
   });
 });

@@ -3,19 +3,24 @@ import {
   boardTypeSchema,
   createBoardColumnSchema,
   createBoardSchema,
+  createEpicSchema,
   createNoteSchema,
+  createSubtaskSchema,
   createTaskSchema,
   createWorkspaceSchema,
   loginSchema,
   registerSchema,
+  sprintStatusSchema,
   storyPointsSchema,
   taskPrioritySchema,
   taskStatusSchema,
   updateBoardColumnSchema,
   updateBoardSchema,
   updateNoteSchema,
+  updateSprintStatusSchema,
   updateTaskSchema,
   updateWorkspaceSchema,
+  userCreatableBoardTypeSchema,
   userSchema,
   workspaceKeySchema,
 } from "./schemas.js";
@@ -100,8 +105,74 @@ describe("updateTaskSchema", () => {
     expect(updateTaskSchema.parse({ assigneeId: null })).toEqual({ assigneeId: null });
   });
 
+  it("accepts an epicId-only patch", () => {
+    expect(() =>
+      updateTaskSchema.parse({ epicId: "11111111-1111-1111-1111-111111111111" }),
+    ).not.toThrow();
+  });
+
+  it("accepts an explicit null epicId (unlinks it)", () => {
+    expect(updateTaskSchema.parse({ epicId: null })).toEqual({ epicId: null });
+  });
+
   it("rejects an empty object", () => {
     expect(() => updateTaskSchema.parse({})).toThrow();
+  });
+});
+
+describe("createEpicSchema", () => {
+  it("accepts a title with no description", () => {
+    expect(createEpicSchema.parse({ title: "Redesign onboarding" })).toEqual({
+      title: "Redesign onboarding",
+    });
+  });
+
+  it("accepts a title and description", () => {
+    const result = createEpicSchema.parse({ title: "Redesign onboarding", description: "A big effort" });
+    expect(result).toEqual({ title: "Redesign onboarding", description: "A big effort" });
+  });
+
+  it("rejects an empty title", () => {
+    expect(() => createEpicSchema.parse({ title: "" })).toThrow();
+  });
+
+  it("rejects a priority, assigneeId, or storyPoints field — epics never have them", () => {
+    // Zod's default .object() strips unknown keys rather than rejecting the
+    // whole input, so this asserts they're silently dropped, not persisted.
+    const result = createEpicSchema.parse({
+      title: "Redesign onboarding",
+      priority: "high",
+      storyPoints: 5,
+    });
+    expect(result).toEqual({ title: "Redesign onboarding" });
+  });
+});
+
+describe("createSubtaskSchema", () => {
+  it("accepts a title with no columnId (inherits the parent's)", () => {
+    expect(createSubtaskSchema.parse({ title: "Fix the flaky test" })).toEqual({
+      title: "Fix the flaky test",
+    });
+  });
+
+  it("accepts an explicit columnId", () => {
+    const result = createSubtaskSchema.parse({ title: "Fix the flaky test", columnId: COLUMN_ID });
+    expect(result).toEqual({ title: "Fix the flaky test", columnId: COLUMN_ID });
+  });
+
+  it("accepts assigneeId/priority/storyPoints, same as a regular task", () => {
+    const assigneeId = "11111111-1111-1111-1111-111111111111";
+    const result = createSubtaskSchema.parse({
+      title: "Fix the flaky test",
+      assigneeId,
+      priority: "urgent",
+      storyPoints: 3,
+    });
+    expect(result).toEqual({ title: "Fix the flaky test", assigneeId, priority: "urgent", storyPoints: 3 });
+  });
+
+  it("rejects an empty title", () => {
+    expect(() => createSubtaskSchema.parse({ title: "" })).toThrow();
   });
 });
 
@@ -300,13 +371,25 @@ describe("updateWorkspaceSchema", () => {
 });
 
 describe("boardTypeSchema", () => {
-  it("accepts kanban and backlog", () => {
+  it("accepts kanban, backlog, and sprint", () => {
     expect(boardTypeSchema.parse("kanban")).toBe("kanban");
     expect(boardTypeSchema.parse("backlog")).toBe("backlog");
+    expect(boardTypeSchema.parse("sprint")).toBe("sprint");
   });
 
   it("rejects an unknown type", () => {
     expect(() => boardTypeSchema.parse("scrum")).toThrow();
+  });
+});
+
+describe("userCreatableBoardTypeSchema", () => {
+  it("accepts kanban and backlog", () => {
+    expect(userCreatableBoardTypeSchema.parse("kanban")).toBe("kanban");
+    expect(userCreatableBoardTypeSchema.parse("backlog")).toBe("backlog");
+  });
+
+  it("rejects sprint — only the internal sprint-provisioning service creates those", () => {
+    expect(() => userCreatableBoardTypeSchema.parse("sprint")).toThrow();
   });
 });
 
@@ -328,6 +411,37 @@ describe("createBoardSchema", () => {
 
   it("rejects an invalid type", () => {
     expect(() => createBoardSchema.parse({ name: "Backlog", type: "scrum" })).toThrow();
+  });
+
+  it("rejects type 'sprint' — narrowed to the user-creatable subset", () => {
+    expect(() => createBoardSchema.parse({ name: "2026Q1S1", type: "sprint" })).toThrow();
+  });
+});
+
+describe("sprintStatusSchema", () => {
+  it("accepts planned, active, and completed", () => {
+    expect(sprintStatusSchema.parse("planned")).toBe("planned");
+    expect(sprintStatusSchema.parse("active")).toBe("active");
+    expect(sprintStatusSchema.parse("completed")).toBe("completed");
+  });
+
+  it("rejects an unknown status", () => {
+    expect(() => sprintStatusSchema.parse("paused")).toThrow();
+  });
+});
+
+describe("updateSprintStatusSchema", () => {
+  it("accepts active and completed", () => {
+    expect(updateSprintStatusSchema.parse({ status: "active" })).toEqual({ status: "active" });
+    expect(updateSprintStatusSchema.parse({ status: "completed" })).toEqual({ status: "completed" });
+  });
+
+  it("rejects 'planned' — never a client-facing PATCH target", () => {
+    expect(() => updateSprintStatusSchema.parse({ status: "planned" })).toThrow();
+  });
+
+  it("rejects an unknown status", () => {
+    expect(() => updateSprintStatusSchema.parse({ status: "paused" })).toThrow();
   });
 });
 

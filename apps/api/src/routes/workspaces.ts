@@ -7,12 +7,12 @@ import type { BoardRepository } from "../repositories/board-repository.js";
 import type { TaskRepository } from "../repositories/task-repository.js";
 import { DuplicateWorkspaceKeyError } from "../repositories/workspace-repository.js";
 import type { WorkspaceRepository } from "../repositories/workspace-repository.js";
+import { createBoardWithDefaultColumns } from "../services/board-provisioning.js";
 
 // A brand-new workspace needs somewhere for its owner to land immediately —
 // mirrors the "Default"/"Main"/4-column seed the startup migration creates
 // for pre-existing data (apps/api/src/db/schema.ts).
 const DEFAULT_BOARD_NAME = "Main";
-const DEFAULT_COLUMN_LABELS = ["Todo", "In Progress", "Review", "Done"];
 
 export async function workspaceRoutes(
   app: FastifyInstance,
@@ -38,10 +38,11 @@ export async function workspaceRoutes(
     try {
       const input = createWorkspaceSchema.parse(request.body);
       const workspace = await repository.create(input);
-      const board = await boardRepository.create(workspace.id, { name: DEFAULT_BOARD_NAME });
-      for (const label of DEFAULT_COLUMN_LABELS) {
-        await boardColumnRepository.create(board.id, { label });
-      }
+      await createBoardWithDefaultColumns(
+        { boardRepository, boardColumnRepository },
+        workspace.id,
+        { name: DEFAULT_BOARD_NAME },
+      );
       return reply.status(201).send(workspace);
     } catch (error) {
       if (error instanceof DuplicateWorkspaceKeyError) {

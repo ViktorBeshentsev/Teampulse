@@ -1,0 +1,69 @@
+import type { FastifyInstance, FastifyReply } from "fastify";
+import { ZodError } from "zod";
+import { updateSprintStatusSchema } from "@teampulse/shared";
+import { requireAuth } from "../auth/require-auth.js";
+import type { BoardColumnRepository } from "../repositories/board-column-repository.js";
+import type { BoardRepository } from "../repositories/board-repository.js";
+import type { SprintRepository } from "../repositories/sprint-repository.js";
+import { ensureSprintsUpToDate } from "../services/sprint-service.js";
+
+export interface SprintRouteDependencies {
+  sprintRepository: SprintRepository;
+  boardRepository: BoardRepository;
+  boardColumnRepository: BoardColumnRepository;
+}
+
+export async function sprintRoutes(app: FastifyInstance, deps: SprintRouteDependencies) {
+  const { sprintRepository, boardRepository, boardColumnRepository } = deps;
+
+  app.get("/workspaces/:workspaceId/sprints", async (request) => {
+    const { workspaceId } = request.params as { workspaceId: string };
+    await ensureSprintsUpToDate({ boardRepository, boardColumnRepository, sprintRepository }, workspaceId, new Date());
+    return await sprintRepository.listByWorkspace(workspaceId);
+  });
+
+  app.get("/boards/:boardId/sprint", async (request, reply) => {
+    const { boardId } = request.params as { boardId: string };
+    const sprint = await sprintRepository.getByBoardId(boardId);
+    if (!sprint) {
+      return reply.status(404).send({ error: "This board has no sprint" });
+    }
+    return sprint;
+  });
+
+  app.patch("/sprints/:id", { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    try {
+      const input = updateSprintStatusSchema.parse(request.body);
+      const sprint = await sprintRepository.get(id);
+      if (!sprint) {
+        return reply.status(404).send({ error: "Sprint not found" });
+      }
+      if (input.status === "active") {
+        if (sprint.status !== "planned") {
+          return reply.status(409).send({ error: `Cannot start a sprint that is already ${sprint.status}` });
+        }
+        const siblings = await sprintRepository.listByWorkspace(sprint.workspaceId);
+        const alreadyActive = siblings.find((s) => s.status === "active");
+        if (alreadyActive) {
+          return reply
+            .status(409)
+            .send({ error: `Sprint ${alreadyActive.code} is already active in this workspace` });
+        }
+      } else if (input.status === "completed" && sprint.status !== "active") {
+        return reply.status(409).send({ error: `Cannot finish a sprint that is ${sprint.status}, not active` });
+      }
+      const updated = await sprintRepository.updateStatus(id, input.status);
+      return updated;
+    } catch (error) {
+      return handleZodError(error, reply);
+    }
+  });
+}
+
+function handleZodError(error: unknown, reply: FastifyReply) {
+  if (error instanceof ZodError) {
+    return reply.status(400).send({ error: error.flatten() });
+  }
+  throw error;
+}

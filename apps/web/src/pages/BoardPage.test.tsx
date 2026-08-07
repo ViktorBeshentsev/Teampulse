@@ -9,12 +9,14 @@ import * as usersApi from "../api/users";
 import * as workspacesApi from "../api/workspaces";
 import * as boardsApi from "../api/boards";
 import * as boardColumnsApi from "../api/board-columns";
+import * as sprintsApi from "../api/sprints";
 
 vi.mock("../api/tasks");
 vi.mock("../api/users");
 vi.mock("../api/workspaces");
 vi.mock("../api/boards");
 vi.mock("../api/board-columns");
+vi.mock("../api/sprints");
 
 const COLUMNS = [
   { id: "col-todo", boardId: "board-1", label: "Todo", position: 0, createdAt: "" },
@@ -92,13 +94,13 @@ describe("BoardPage", () => {
 
     renderPage();
 
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("board-1", "urgent"));
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("board-1", "urgent", undefined, undefined));
   });
 
   it("passes the boardId from the route through to useTasks", async () => {
     renderPage();
 
-    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("board-1", undefined));
+    await waitFor(() => expect(api.listTasks).toHaveBeenCalledWith("board-1", undefined, undefined, undefined));
   });
 
   it("shows an error message when the task list fails to load", async () => {
@@ -207,6 +209,41 @@ describe("BoardPage", () => {
     await user.click(await screen.findByText("Write docs"));
 
     await screen.findByText("Task route: TP-1");
+  });
+
+  it("hides BoardTabs and shows SprintHeader for a sprint-type board", async () => {
+    vi.mocked(boardsApi.listBoards).mockResolvedValue([
+      { id: "board-1", workspaceId: "ws-1", name: "2026Q1S1", type: "sprint", position: 0, createdAt: "", updatedAt: "" },
+    ]);
+    vi.mocked(sprintsApi.getSprintByBoard).mockResolvedValue({
+      id: "sprint-1",
+      workspaceId: "ws-1",
+      boardId: "board-1",
+      sprintIndex: 0,
+      quarterLabel: "2026Q1",
+      sprintNumberInQuarter: 1,
+      code: "2026Q1S1",
+      startDate: "2026-01-05",
+      endDate: "2026-01-18",
+      status: "planned",
+      createdAt: "",
+      updatedAt: "",
+    });
+    vi.mocked(sprintsApi.listSprints).mockResolvedValue([]);
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={["/workspace/TP/board/2026Q1S1"]}>
+          <Routes>
+            <Route path="/workspace/:workspaceKey/board/:boardName" element={<BoardPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText("2026Q1S1");
+    expect(screen.getByRole("button", { name: "Start Sprint" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New board" })).not.toBeInTheDocument();
   });
 
   it("renders BacklogList instead of the Kanban columns for a backlog-type board", async () => {

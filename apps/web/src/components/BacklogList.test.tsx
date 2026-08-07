@@ -2,8 +2,13 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
 import BacklogList from "./BacklogList";
+
+vi.mock("../hooks/useTasks", () => ({
+  useTask: vi.fn(),
+}));
 
 vi.mock("../hooks/useUsers", () => ({
   useUsers: vi.fn(),
@@ -25,6 +30,7 @@ describe("BacklogList", () => {
 
   beforeEach(() => {
     onOpenTask.mockReset();
+    vi.mocked(useTask).mockReturnValue({ data: undefined } as ReturnType<typeof useTask>);
     vi.mocked(useUsers).mockReturnValue({
       data: [{ id: "u1", name: "Alice Smith", email: "alice@example.com" }],
     } as ReturnType<typeof useUsers>);
@@ -79,5 +85,15 @@ describe("BacklogList", () => {
     await user.keyboard("{Enter}");
 
     expect(onOpenTask).toHaveBeenCalledWith("TP-1");
+  });
+
+  it("renders the parent's key and title above a subtask's own row", () => {
+    vi.mocked(useTask).mockReturnValue({
+      data: { ...baseTask, id: "parent-1", key: "TP-5", title: "Fix Branching Activity" },
+    } as ReturnType<typeof useTask>);
+
+    render(<BacklogList tasks={[{ ...baseTask, parentTaskId: "parent-1" }]} onOpenTask={onOpenTask} />);
+
+    expect(screen.getByText("TP-5 Fix Branching Activity")).toBeInTheDocument();
   });
 });

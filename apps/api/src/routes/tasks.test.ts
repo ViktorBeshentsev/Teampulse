@@ -158,6 +158,38 @@ describe("task routes", () => {
     expect(res.statusCode).toBe(404);
   });
 
+  it("resolves a task's board", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(ctx.app),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+
+    const res = await ctx.app.inject({ method: "GET", url: `/tasks/${id}/board` });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual(ctx.board);
+  });
+
+  it("returns 404 for a task's board when the task is missing", async () => {
+    const res = await ctx.app.inject({ method: "GET", url: "/tasks/missing/board" });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 404 for a task's board when the task has no columnId (an epic)", async () => {
+    const epic = await ctx.taskRepository.create({
+      title: "Epic",
+      workspaceId: ctx.board.workspaceId,
+      key: "TP-E1",
+      isEpic: true,
+    });
+
+    const res = await ctx.app.inject({ method: "GET", url: `/tasks/${epic.id}/board` });
+    expect(res.statusCode).toBe(404);
+  });
+
   it("rejects an invalid priority filter", async () => {
     const res = await ctx.app.inject({ method: "GET", url: "/tasks?priority=bogus" });
     expect(res.statusCode).toBe(400);
@@ -199,6 +231,183 @@ describe("task routes", () => {
       url: "/tasks?boardId=00000000-0000-0000-0000-000000000000",
     });
     expect(otherBoardRes.json()).toEqual([]);
+  });
+
+  it("filters by epicId", async () => {
+    const epic = await ctx.taskRepository.create({
+      title: "Epic",
+      workspaceId: ctx.board.workspaceId,
+      key: "TP-E1",
+      isEpic: true,
+    });
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(ctx.app),
+      payload: { title: "Linked task", columnId: ctx.columnId },
+    });
+    const created = createRes.json();
+    await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${created.id}`,
+      cookies: authCookies(ctx.app),
+      payload: { epicId: epic.id },
+    });
+
+    const listRes = await ctx.app.inject({ method: "GET", url: `/tasks?epicId=${epic.id}` });
+    const results = listRes.json();
+    expect(results).toHaveLength(1);
+    expect(results[0].id).toBe(created.id);
+
+    const noneRes = await ctx.app.inject({
+      method: "GET",
+      url: "/tasks?epicId=00000000-0000-0000-0000-000000000000",
+    });
+    expect(noneRes.json()).toEqual([]);
+  });
+
+  it("sets and clears a task's epicId via PATCH", async () => {
+    const epic = await ctx.taskRepository.create({
+      title: "Epic",
+      workspaceId: ctx.board.workspaceId,
+      key: "TP-E1",
+      isEpic: true,
+    });
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(ctx.app),
+      payload: { title: "Task", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+
+    const setRes = await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies: authCookies(ctx.app),
+      payload: { epicId: epic.id },
+    });
+    expect(setRes.json().epicId).toBe(epic.id);
+
+    const clearRes = await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies: authCookies(ctx.app),
+      payload: { epicId: null },
+    });
+    expect(clearRes.json().epicId).toBeUndefined();
+  });
+
+  it("creates a subtask inheriting the parent's columnId and workspace, sharing the ticket-key sequence", async () => {
+    const parentRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(ctx.app),
+      payload: { title: "Parent task", columnId: ctx.columnId },
+    });
+    const parent = parentRes.json();
+
+    const subtaskRes = await ctx.app.inject({
+      method: "POST",
+      url: `/tasks/${parent.id}/subtasks`,
+      cookies: authCookies(ctx.app),
+      payload: { title: "Subtask one" },
+    });
+
+    expect(subtaskRes.statusCode).toBe(201);
+    const subtask = subtaskRes.json();
+    expect(subtask).toMatchObject({
+      title: "Subtask one",
+      columnId: ctx.columnId,
+      workspaceId: parent.workspaceId,
+      parentTaskId: parent.id,
+      key: "TP-2",
+    });
+  });
+
+  it("creates a subtask in an explicitly given column instead of the parent's", async () => {
+    const parentRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(ctx.app),
+      payload: { title: "Parent task", columnId: ctx.columnId },
+    });
+    const parent = parentRes.json();
+
+    const subtaskRes = await ctx.app.inject({
+      method: "POST",
+      url: `/tasks/${parent.id}/subtasks`,
+      cookies: authCookies(ctx.app),
+      payload: { title: "Subtask one", columnId: ctx.otherColumnId },
+    });
+
+    expect(subtaskRes.json().columnId).toBe(ctx.otherColumnId);
+  });
+
+  it("returns 404 when creating a subtask under a missing parent", async () => {
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks/missing/subtasks",
+      cookies: authCookies(ctx.app),
+      payload: { title: "Subtask" },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 404 when creating a subtask under an epic", async () => {
+    const epic = await ctx.taskRepository.create({
+      title: "Epic",
+      workspaceId: ctx.board.workspaceId,
+      key: "TP-E1",
+      isEpic: true,
+    });
+
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: `/tasks/${epic.id}/subtasks`,
+      cookies: authCookies(ctx.app),
+      payload: { title: "Subtask" },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 401 when creating a subtask without authentication", async () => {
+    const parentRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(ctx.app),
+      payload: { title: "Parent task", columnId: ctx.columnId },
+    });
+    const parent = parentRes.json();
+
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: `/tasks/${parent.id}/subtasks`,
+      payload: { title: "Subtask" },
+    });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("filters by parentTaskId", async () => {
+    const parentRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: authCookies(ctx.app),
+      payload: { title: "Parent task", columnId: ctx.columnId },
+    });
+    const parent = parentRes.json();
+    const subtaskRes = await ctx.app.inject({
+      method: "POST",
+      url: `/tasks/${parent.id}/subtasks`,
+      cookies: authCookies(ctx.app),
+      payload: { title: "Subtask" },
+    });
+    const subtask = subtaskRes.json();
+
+    const listRes = await ctx.app.inject({ method: "GET", url: `/tasks?parentTaskId=${parent.id}` });
+    const results = listRes.json();
+    expect(results).toHaveLength(1);
+    expect(results[0].id).toBe(subtask.id);
   });
 
   it("returns 404 when updating a missing task", async () => {

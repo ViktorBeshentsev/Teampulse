@@ -1,12 +1,15 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Pencil } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { STORY_POINT_VALUES, TASK_PRIORITIES } from "@teampulse/shared";
 import type { Board, BoardColumn, StoryPoints, Task, TaskPriority } from "@teampulse/shared";
-import { useUpdateTask } from "../hooks/useTasks";
+import { useSubtasks, useTask, useUpdateTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
+import { useEpics } from "../hooks/useEpics";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
 import { columnBadgeClasses } from "../columnColors";
+import CreateSubtaskModal from "./CreateSubtaskModal";
 import MarkdownEditor from "./MarkdownEditor";
 import MoveTaskControl from "./MoveTaskControl";
 import NotesSection from "./NotesSection";
@@ -23,8 +26,16 @@ const selectClasses =
   "rounded border border-slate-300 px-2 py-1 text-xs focus:border-primary focus:outline-none";
 
 function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDetailPanelProps) {
+  const navigate = useNavigate();
   const updateTask = useUpdateTask();
   const usersQuery = useUsers();
+  const epicsQuery = useEpics(task.workspaceId);
+  const parentQuery = useTask(task.parentTaskId);
+  const subtasksQuery = useSubtasks(task.id);
+  // Only a plain top-level task can carry an Epic link or its own subtasks —
+  // an epic doesn't have either, and subtasks stay exactly one level deep
+  // (a subtask's "epic" is implied by its parent's, not its own).
+  const isTopLevelTask = !task.isEpic && !task.parentTaskId;
   const currentColumn = columns.find((column) => column.id === task.columnId);
   const statusClasses = currentColumn
     ? columnBadgeClasses(currentColumn.position)
@@ -32,6 +43,7 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
 
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState("");
+  const [isSubtaskModalOpen, setIsSubtaskModalOpen] = useState(false);
 
   const startEditingDescription = () => {
     setDescriptionDraft(task.description ?? "");
@@ -61,6 +73,15 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
       </button>
 
       <div>
+        {task.parentTaskId && parentQuery.data && (
+          <button
+            type="button"
+            className="mb-1 text-xs text-slate-500 hover:text-primary hover:underline"
+            onClick={() => navigate(`/task/${task.parentTaskId}`)}
+          >
+            Subtask of {parentQuery.data.key} {parentQuery.data.title}
+          </button>
+        )}
         <p className="text-xs font-semibold text-slate-400">{task.key}</p>
         <h2 className="text-lg font-semibold text-ink">{task.title}</h2>
       </div>
@@ -111,6 +132,23 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
             </option>
           ))}
         </select>
+        {isTopLevelTask && (
+          <select
+            aria-label="Epic"
+            className={selectClasses}
+            value={task.epicId ?? ""}
+            onChange={(event) =>
+              updateTask.mutate({ id: task.id, input: { epicId: event.target.value || null } })
+            }
+          >
+            <option value="">No epic</option>
+            {epicsQuery.data?.map((epic) => (
+              <option key={epic.id} value={epic.id}>
+                {epic.key} {epic.title}
+              </option>
+            ))}
+          </select>
+        )}
         <MoveTaskControl task={task} currentBoard={board} workspaceKey={workspaceKey} />
       </div>
 
@@ -192,9 +230,53 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
         </select>
       </div>
 
+      {isTopLevelTask && (
+        <div className="mt-6 border-t border-slate-200 pt-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-ink">Subtasks</h3>
+            <button
+              type="button"
+              className="text-sm text-primary hover:underline"
+              onClick={() => setIsSubtaskModalOpen(true)}
+            >
+              + Add subtask
+            </button>
+          </div>
+          {subtasksQuery.data?.length === 0 && (
+            <p className="mt-2 text-sm text-slate-500">No subtasks yet.</p>
+          )}
+          {subtasksQuery.data && subtasksQuery.data.length > 0 && (
+            <div className="mt-2 flex flex-col divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+              {subtasksQuery.data.map((subtask) => (
+                <div
+                  key={subtask.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => navigate(`/task/${subtask.id}`)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      navigate(`/task/${subtask.id}`);
+                    }
+                  }}
+                  className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-slate-50"
+                >
+                  <span className="whitespace-nowrap text-xs font-semibold text-slate-400">{subtask.key}</span>
+                  <span className="flex-1 truncate text-sm font-medium text-ink">{subtask.title}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="mt-6 border-t border-slate-200 pt-4">
         <NotesSection taskId={task.id} />
       </div>
+
+      {isSubtaskModalOpen && (
+        <CreateSubtaskModal parentTaskId={task.id} onClose={() => setIsSubtaskModalOpen(false)} />
+      )}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { KanbanSquare, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, KanbanSquare, Plus, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { Workspace } from "@teampulse/shared";
 import { listBoards } from "../../api/boards";
 import { useDeleteWorkspace, useWorkspaces } from "../../hooks/useWorkspaces";
 import CreateWorkspaceModal from "../CreateWorkspaceModal";
 import { LAST_BOARD_STORAGE_KEY, LAST_WORKSPACE_STORAGE_KEY } from "../../routes/boardStorage";
+import WorkspaceNavTree from "./WorkspaceNavTree";
 
 function Sidebar() {
   const { workspaceKey: activeWorkspaceKey } = useParams<{ workspaceKey?: string }>();
@@ -13,6 +14,19 @@ function Sidebar() {
   const workspacesQuery = useWorkspaces();
   const deleteWorkspace = useDeleteWorkspace();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [expandedWorkspaceIds, setExpandedWorkspaceIds] = useState<Set<string>>(() => new Set());
+
+  const toggleExpanded = (workspaceId: string) => {
+    setExpandedWorkspaceIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(workspaceId)) {
+        next.delete(workspaceId);
+      } else {
+        next.add(workspaceId);
+      }
+      return next;
+    });
+  };
 
   const goToWorkspace = async (workspace: Workspace) => {
     if (workspace.key === activeWorkspaceKey) return;
@@ -68,30 +82,53 @@ function Sidebar() {
       </div>
 
       <nav className="flex flex-col gap-1 px-2">
-        {workspacesQuery.data?.map((workspace) => (
-          <div key={workspace.id} className="group flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => goToWorkspace(workspace)}
-              className={`flex flex-1 items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium ${
-                workspace.key === activeWorkspaceKey
-                  ? "bg-white/10 text-white"
-                  : "text-white/70 hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <KanbanSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">{workspace.name}</span>
-            </button>
-            <button
-              type="button"
-              aria-label={`Delete workspace "${workspace.name}"`}
-              onClick={() => handleDelete(workspace)}
-              className="rounded p-1 text-white/30 opacity-0 hover:bg-white/10 hover:text-danger-light group-hover:opacity-100"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        ))}
+        {workspacesQuery.data?.map((workspace) => {
+          const isExpanded = expandedWorkspaceIds.has(workspace.id);
+          return (
+            <div key={workspace.id} className="flex flex-col">
+              <div className="group flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label={isExpanded ? `Collapse workspace "${workspace.name}"` : `Expand workspace "${workspace.name}"`}
+                  aria-expanded={isExpanded}
+                  onClick={() => toggleExpanded(workspace.id)}
+                  className="rounded p-1 text-white/40 hover:bg-white/10 hover:text-white"
+                >
+                  {isExpanded ? (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToWorkspace(workspace)}
+                  className={`flex flex-1 items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium ${
+                    workspace.key === activeWorkspaceKey
+                      ? "bg-white/10 text-white"
+                      : "text-white/70 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <KanbanSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{workspace.name}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete workspace "${workspace.name}"`}
+                  onClick={() => handleDelete(workspace)}
+                  className="rounded p-1 text-white/30 opacity-0 hover:bg-white/10 hover:text-danger-light group-hover:opacity-100"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              {isExpanded && (
+                <div className="mt-0.5">
+                  <WorkspaceNavTree workspaceId={workspace.id} workspaceKey={workspace.key} />
+                </div>
+              )}
+            </div>
+          );
+        })}
       </nav>
 
       {isModalOpen && (

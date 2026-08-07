@@ -27,11 +27,41 @@ export interface Workspace {
 
 // "kanban" boards group tasks into user-configurable columns; "backlog"
 // boards show a flat, priority-sorted issue list instead (no columns visible
-// in the UI, though a single implicit column still backs task.columnId).
-// Immutable after creation.
-export const BOARD_TYPES = ["kanban", "backlog"] as const;
+// in the UI, though a single implicit column still backs task.columnId);
+// "sprint" boards are a real, dated iteration (see Sprint below) and are
+// otherwise a full Kanban board under the hood. Immutable after creation.
+export const BOARD_TYPES = ["kanban", "backlog", "sprint"] as const;
 
 export type BoardType = (typeof BOARD_TYPES)[number];
+
+// "sprint" boards are only ever created by the internal sprint-provisioning
+// service (apps/api/src/services/sprint-service.ts) — this is the subset a
+// user can actually pick from a "new board" form.
+export const USER_CREATABLE_BOARD_TYPES = ["kanban", "backlog"] as const;
+
+export type UserCreatableBoardType = (typeof USER_CREATABLE_BOARD_TYPES)[number];
+
+export const SPRINT_STATUSES = ["planned", "active", "completed"] as const;
+
+export type SprintStatus = (typeof SPRINT_STATUSES)[number];
+
+// A 2-week iteration, 1:1 with a Board (type "sprint") via boardId. code/
+// quarterLabel are denormalized display values computed once at creation
+// from sprintIndex — see apps/api/src/services/sprint-dates.ts.
+export interface Sprint {
+  id: string;
+  workspaceId: string;
+  boardId: string;
+  sprintIndex: number;
+  quarterLabel: string;
+  sprintNumberInQuarter: number;
+  code: string;
+  startDate: string;
+  endDate: string;
+  status: SprintStatus;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface Board {
   id: string;
@@ -57,12 +87,29 @@ export interface Task {
   description?: string;
   assigneeId?: string;
   workspaceId: string;
-  columnId: string;
+  // Optional — an epic (isEpic: true) never has a column; it isn't tracked
+  // through any board's workflow.
+  columnId?: string;
   key: string;
   priority: TaskPriority;
   storyPoints?: StoryPoints;
   githubIssueNumber?: number;
   githubIssueUrl?: string;
+  // A "big container" task with no columnId/storyPoints, created via
+  // POST /workspaces/:id/epics — its key is formatted "WORKSPACEKEY-E{n}" to
+  // stay visually distinct from a regular task's "WORKSPACEKEY-{n}". Optional
+  // (absent === false) purely so existing Task fixtures/literals across the
+  // codebase don't all need updating for a field that's false for almost
+  // every task — the API always sends it, but nothing should ever need to
+  // construct a Task literal that omits it AND relies on it being `true`.
+  isEpic?: boolean;
+  // Set for a subtask — a full Task row created via POST /tasks/:id/subtasks,
+  // linked to its parent. Absent for epics and top-level tasks.
+  parentTaskId?: string;
+  // The Epic (a Task with isEpic: true) this task belongs to, if any.
+  // Never set on an epic or a subtask (UI-level restriction, not enforced
+  // at the schema/DB level).
+  epicId?: string;
   createdAt: string;
   updatedAt: string;
 }
