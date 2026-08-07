@@ -4,15 +4,18 @@ import { createWorkspaceSchema, updateWorkspaceSchema } from "@teampulse/shared"
 import { requireAuth } from "../auth/require-auth.js";
 import type { BoardColumnRepository } from "../repositories/board-column-repository.js";
 import type { BoardRepository } from "../repositories/board-repository.js";
+import type { SprintRepository } from "../repositories/sprint-repository.js";
 import type { TaskRepository } from "../repositories/task-repository.js";
 import { DuplicateWorkspaceKeyError } from "../repositories/workspace-repository.js";
 import type { WorkspaceRepository } from "../repositories/workspace-repository.js";
 import { createBoardWithDefaultColumns } from "../services/board-provisioning.js";
+import { seedCurrentQuarterSprints } from "../services/sprint-service.js";
 
 // A brand-new workspace needs somewhere for its owner to land immediately —
 // mirrors the "Default"/"Main"/4-column seed the startup migration creates
 // for pre-existing data (apps/api/src/db/schema.ts).
 const DEFAULT_BOARD_NAME = "Main";
+const DEFAULT_BACKLOG_BOARD_NAME = "Backlog";
 
 export async function workspaceRoutes(
   app: FastifyInstance,
@@ -20,6 +23,7 @@ export async function workspaceRoutes(
   taskRepository: TaskRepository,
   boardRepository: BoardRepository,
   boardColumnRepository: BoardColumnRepository,
+  sprintRepository: SprintRepository,
 ) {
   app.get("/workspaces", async () => {
     return await repository.list();
@@ -38,11 +42,13 @@ export async function workspaceRoutes(
     try {
       const input = createWorkspaceSchema.parse(request.body);
       const workspace = await repository.create(input);
-      await createBoardWithDefaultColumns(
-        { boardRepository, boardColumnRepository },
-        workspace.id,
-        { name: DEFAULT_BOARD_NAME },
-      );
+      const deps = { boardRepository, boardColumnRepository };
+      await createBoardWithDefaultColumns(deps, workspace.id, { name: DEFAULT_BOARD_NAME });
+      await createBoardWithDefaultColumns(deps, workspace.id, {
+        name: DEFAULT_BACKLOG_BOARD_NAME,
+        type: "backlog",
+      });
+      await seedCurrentQuarterSprints({ ...deps, sprintRepository }, workspace.id, new Date());
       return reply.status(201).send(workspace);
     } catch (error) {
       if (error instanceof DuplicateWorkspaceKeyError) {

@@ -69,6 +69,17 @@ describe("PostgresWorkspaceRepository", () => {
     ).toBeUndefined();
   });
 
+  it("sets and clears a workspace's description", async () => {
+    const workspace = await repo.create({ name: "TeamPulse", key: "TP" });
+    expect(workspace.description).toBeUndefined();
+
+    const withDescription = await repo.update(workspace.id, { description: "What this team does" });
+    expect(withDescription?.description).toBe("What this team does");
+
+    const cleared = await repo.update(workspace.id, { description: null });
+    expect(cleared?.description).toBeUndefined();
+  });
+
   it("removes a workspace, cascading to its boards and columns", async () => {
     const workspace = await repo.create({ name: "TeamPulse", key: "TP" });
     await pool.query("INSERT INTO boards (id, workspace_id, name, position) VALUES ($1, $2, 'Main', 0)", [

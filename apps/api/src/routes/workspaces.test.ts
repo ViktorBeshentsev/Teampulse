@@ -4,6 +4,7 @@ import Fastify from "fastify";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryBoardColumnRepository } from "../repositories/board-column-repository.js";
 import { InMemoryBoardRepository } from "../repositories/board-repository.js";
+import { InMemorySprintRepository } from "../repositories/sprint-repository.js";
 import { InMemoryTaskRepository } from "../repositories/task-repository.js";
 import type { TaskRepository } from "../repositories/task-repository.js";
 import { InMemoryWorkspaceRepository } from "../repositories/workspace-repository.js";
@@ -17,8 +18,16 @@ async function buildApp(taskRepository: TaskRepository = new InMemoryTaskReposit
   const workspaceRepository: WorkspaceRepository = new InMemoryWorkspaceRepository();
   const boardRepository = new InMemoryBoardRepository();
   const boardColumnRepository = new InMemoryBoardColumnRepository();
-  await workspaceRoutes(app, workspaceRepository, taskRepository, boardRepository, boardColumnRepository);
-  return { app, boardRepository, boardColumnRepository };
+  const sprintRepository = new InMemorySprintRepository();
+  await workspaceRoutes(
+    app,
+    workspaceRepository,
+    taskRepository,
+    boardRepository,
+    boardColumnRepository,
+    sprintRepository,
+  );
+  return { app, boardRepository, boardColumnRepository, sprintRepository };
 }
 
 function authCookies(app: Awaited<ReturnType<typeof buildApp>>["app"]) {
@@ -57,11 +66,45 @@ describe("workspace routes", () => {
     const workspace = createRes.json();
 
     const boards = await ctx.boardRepository.listByWorkspace(workspace.id);
-    expect(boards).toHaveLength(1);
-    expect(boards[0].name).toBe("Main");
+    const main = boards.find((b) => b.name === "Main")!;
+    expect(main.type).toBe("kanban");
 
-    const columns = await ctx.boardColumnRepository.listByBoard(boards[0].id);
+    const columns = await ctx.boardColumnRepository.listByBoard(main.id);
     expect(columns.map((c) => c.label)).toEqual(["Todo", "In Progress", "Review", "Done"]);
+  });
+
+  it("also creates a Backlog board alongside the workspace", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/workspaces",
+      cookies: authCookies(ctx.app),
+      payload: { name: "TeamPulse", key: "TP" },
+    });
+    const workspace = createRes.json();
+
+    const boards = await ctx.boardRepository.listByWorkspace(workspace.id);
+    const backlog = boards.find((b) => b.name === "Backlog")!;
+    expect(backlog).toBeDefined();
+    expect(backlog.type).toBe("backlog");
+
+    const columns = await ctx.boardColumnRepository.listByBoard(backlog.id);
+    expect(columns.map((c) => c.label)).toEqual(["Backlog"]);
+  });
+
+  it("auto-provisions only the current quarter's sprints alongside the workspace — not next quarter, and not the full history back to the epoch", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/workspaces",
+      cookies: authCookies(ctx.app),
+      payload: { name: "TeamPulse", key: "TP" },
+    });
+    const workspace = createRes.json();
+
+    const sprints = await ctx.sprintRepository.listByWorkspace(workspace.id);
+    expect(sprints.length).toBeGreaterThan(0);
+    expect(sprints[0].quarterLabel).not.toBe("2026Q1");
+    const quarterLabels = new Set(sprints.map((s) => s.quarterLabel));
+    expect(quarterLabels.size).toBe(1);
   });
 
   it("rejects an invalid key format", async () => {

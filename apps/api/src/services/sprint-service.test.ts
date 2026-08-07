@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryBoardColumnRepository } from "../repositories/board-column-repository.js";
 import { InMemoryBoardRepository } from "../repositories/board-repository.js";
 import { InMemorySprintRepository } from "../repositories/sprint-repository.js";
-import { ensureSprintsUpToDate } from "./sprint-service.js";
+import {
+  ensureSprintsUpToDate,
+  generateNextQuarter,
+  generateNextYear,
+  PreviousYearIncompleteError,
+  seedCurrentQuarterSprints,
+} from "./sprint-service.js";
 
 const WORKSPACE_ID = "11111111-1111-1111-1111-111111111111";
 const TODAY = new Date(Date.UTC(2026, 7, 7)); // 2026-08-07, this environment's "today"
@@ -22,18 +28,17 @@ describe("ensureSprintsUpToDate", () => {
     deps = buildDeps();
   });
 
-  it("generates every sprint through the end of next quarter, with correctly quarter-scoped codes", async () => {
+  it("for a brand-new workspace, generates only from the current sprint through the end of next quarter — never an already-elapsed sprint from earlier in the same quarter", async () => {
     await ensureSprintsUpToDate(deps, WORKSPACE_ID, TODAY);
 
     const sprints = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
-    expect(sprints).toHaveLength(26);
-    expect(sprints[0]).toMatchObject({ sprintIndex: 0, code: "2026Q1S1", quarterLabel: "2026Q1" });
-    // Sprint 6 straddles the Q1/Q2 boundary (starts 2026-03-30) but is still
-    // the 7th and last sprint counted in Q1.
-    expect(sprints[6]).toMatchObject({ sprintIndex: 6, code: "2026Q1S7", quarterLabel: "2026Q1" });
-    // The in-quarter counter resets to 1 for the first Q2 sprint.
-    expect(sprints[7]).toMatchObject({ sprintIndex: 7, code: "2026Q2S1", quarterLabel: "2026Q2" });
-    expect(sprints[25].sprintIndex).toBe(25);
+    expect(sprints).toHaveLength(11);
+    // Sprint 15 (2026-08-03..2026-08-16) contains "today" — the 3rd sprint
+    // of Q3, not the 1st; sprints 13/14 (already elapsed) are never created.
+    expect(sprints[0]).toMatchObject({ sprintIndex: 15, code: "2026Q3S3", quarterLabel: "2026Q3" });
+    expect(sprints[4]).toMatchObject({ sprintIndex: 19, code: "2026Q3S7", quarterLabel: "2026Q3" });
+    expect(sprints[5]).toMatchObject({ sprintIndex: 20, code: "2026Q4S1", quarterLabel: "2026Q4" });
+    expect(sprints[10].sprintIndex).toBe(25);
   });
 
   it("each generated sprint gets a real, distinct board with the 4 default kanban columns", async () => {
@@ -44,19 +49,16 @@ describe("ensureSprintsUpToDate", () => {
     expect(boardIds.size).toBe(sprints.length);
 
     const board = await deps.boardRepository.get(sprints[0].boardId);
-    expect(board).toMatchObject({ name: "2026Q1S1", type: "sprint" });
+    expect(board).toMatchObject({ name: "2026Q3S3", type: "sprint" });
     const columns = await deps.boardColumnRepository.listByBoard(sprints[0].boardId);
     expect(columns.map((c) => c.label)).toEqual(["Todo", "In Progress", "Review", "Done"]);
   });
 
-  it("marks every sprint whose window has fully elapsed as completed, and the current/future ones as planned", async () => {
+  it("a brand-new workspace's freshly generated sprints are never already-completed — the current one and every later one stay planned", async () => {
     await ensureSprintsUpToDate(deps, WORKSPACE_ID, TODAY);
 
     const sprints = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
-    // Sprint 15 spans 2026-08-03..2026-08-16, containing "today" (Aug 7).
-    expect(sprints[14].status).toBe("completed");
-    expect(sprints[15].status).toBe("planned");
-    expect(sprints[25].status).toBe("planned");
+    expect(sprints.every((s) => s.status === "planned")).toBe(true);
   });
 
   it("is idempotent — a second call with the same referenceDate creates nothing new", async () => {
@@ -69,10 +71,10 @@ describe("ensureSprintsUpToDate", () => {
     expect(second).toEqual(first);
   });
 
-  it("tops up the buffer as time advances, continuing the quarter/number sequence correctly", async () => {
+  it("tops up the buffer as time advances, continuing the quarter/number sequence correctly, and completes elapsed sprints along the way", async () => {
     await ensureSprintsUpToDate(deps, WORKSPACE_ID, TODAY);
     const before = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
-    expect(before).toHaveLength(26);
+    expect(before).toHaveLength(11);
 
     // Three months later — now in Q4, so the buffer should extend into Q1 2027.
     await ensureSprintsUpToDate(deps, WORKSPACE_ID, new Date(Date.UTC(2026, 10, 7)));
@@ -86,6 +88,8 @@ describe("ensureSprintsUpToDate", () => {
       before.map((s) => ({ id: s.id, code: s.code, boardId: s.boardId })),
     );
     expect(after[after.length - 1].quarterLabel).toBe("2027Q1");
+    // Sprint 15 (2026-08-03..2026-08-16) is well elapsed by Nov 7.
+    expect(after.find((s) => s.sprintIndex === 15)?.status).toBe("completed");
   });
 
   it("keeps independent sprint sequences per workspace", async () => {
@@ -100,5 +104,144 @@ describe("ensureSprintsUpToDate", () => {
     expect(a[0].code).toBe(b[0].code);
     expect(a[0].id).not.toBe(b[0].id);
     expect(a[0].boardId).not.toBe(b[0].boardId);
+  });
+});
+
+describe("generateNextQuarter", () => {
+  let deps: ReturnType<typeof buildDeps>;
+
+  beforeEach(() => {
+    deps = buildDeps();
+  });
+
+  it("extends exactly one quarter beyond whatever is currently the furthest-generated quarter", async () => {
+    await ensureSprintsUpToDate(deps, WORKSPACE_ID, TODAY);
+    const before = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+    expect(before[before.length - 1].quarterLabel).toBe("2026Q4");
+
+    await generateNextQuarter(deps, WORKSPACE_ID, TODAY);
+    const after = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+
+    expect(after.length).toBeGreaterThan(before.length);
+    expect(after[after.length - 1].quarterLabel).toBe("2027Q1");
+    // The new quarter's numbering starts fresh at 1, independent of Q4 2026's.
+    const firstNewQuarterSprint = after.find((s) => s.quarterLabel === "2027Q1");
+    expect(firstNewQuarterSprint).toMatchObject({ code: "2027Q1S1", sprintNumberInQuarter: 1 });
+  });
+
+  it("also works for a brand-new workspace with no sprints yet", async () => {
+    await generateNextQuarter(deps, WORKSPACE_ID, TODAY);
+    const sprints = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+
+    expect(sprints[0].quarterLabel).toBe("2026Q3");
+    expect(sprints[sprints.length - 1].quarterLabel).toBe("2027Q1");
+  });
+
+  it("is cumulative, not idempotent — calling it twice extends two quarters further, matching a user clicking the button twice", async () => {
+    await ensureSprintsUpToDate(deps, WORKSPACE_ID, TODAY);
+    await generateNextQuarter(deps, WORKSPACE_ID, TODAY);
+    const afterFirstClick = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+    expect(afterFirstClick[afterFirstClick.length - 1].quarterLabel).toBe("2027Q1");
+
+    await generateNextQuarter(deps, WORKSPACE_ID, TODAY);
+    const afterSecondClick = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+
+    expect(afterSecondClick.length).toBeGreaterThan(afterFirstClick.length);
+    expect(afterSecondClick[afterSecondClick.length - 1].quarterLabel).toBe("2027Q2");
+  });
+});
+
+describe("generateNextYear", () => {
+  let deps: ReturnType<typeof buildDeps>;
+
+  beforeEach(() => {
+    deps = buildDeps();
+  });
+
+  it("rejects with PreviousYearIncompleteError when the furthest-generated quarter isn't a Q4 yet", async () => {
+    // referenceDate in Q1 -> the ensureSprintsUpToDate baseline only ever
+    // reaches Q2 2026 (current+next quarter) -> not a Q4 -> rejected.
+    const midYearDate = new Date(Date.UTC(2026, 0, 15));
+
+    await expect(generateNextYear(deps, WORKSPACE_ID, midYearDate)).rejects.toThrow(PreviousYearIncompleteError);
+
+    const sprints = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+    const quarterLabels = [...new Set(sprints.map((s) => s.quarterLabel))];
+    expect(quarterLabels).toEqual(["2026Q1", "2026Q2"]);
+  });
+
+  it("succeeds and is perfectly contiguous (no gap) once the furthest quarter is already a Q4", async () => {
+    // TODAY (Q3 2026) -> the ensureSprintsUpToDate baseline reaches Q4 2026
+    // (current+next quarter), which already ends in Q4 -> allowed.
+    await ensureSprintsUpToDate(deps, WORKSPACE_ID, TODAY);
+    const before = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+    expect(before[before.length - 1].quarterLabel).toBe("2026Q4");
+
+    await generateNextYear(deps, WORKSPACE_ID, TODAY);
+    const after = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+
+    expect(after.length).toBeGreaterThan(before.length);
+    expect(after[after.length - 1].quarterLabel).toBe("2027Q1");
+    const firstNewYearSprint = after.find((s) => s.quarterLabel === "2027Q1");
+    expect(firstNewYearSprint).toMatchObject({ code: "2027Q1S1", sprintNumberInQuarter: 1 });
+    // Contiguous: every index between the old and new latest exists, no gap.
+    const indices = after.map((s) => s.sprintIndex).sort((a, b) => a - b);
+    for (let i = 1; i < indices.length; i++) {
+      expect(indices[i]).toBe(indices[i - 1] + 1);
+    }
+  });
+
+  it("also works for a brand-new workspace with no sprints yet, since TODAY's baseline already lands on a Q4", async () => {
+    await generateNextYear(deps, WORKSPACE_ID, TODAY);
+    const sprints = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+
+    expect(sprints[0].quarterLabel).toBe("2026Q3");
+    expect(sprints[sprints.length - 1].quarterLabel).toBe("2027Q1");
+  });
+
+  it("rejects a second call right after the first, since the new latest quarter (Q1) isn't a Q4", async () => {
+    await generateNextYear(deps, WORKSPACE_ID, TODAY);
+
+    await expect(generateNextYear(deps, WORKSPACE_ID, TODAY)).rejects.toThrow(PreviousYearIncompleteError);
+  });
+
+  it("becomes usable again once + Add quarter has filled the new year out to its own Q4", async () => {
+    await generateNextYear(deps, WORKSPACE_ID, TODAY); // -> 2027Q1
+    await generateNextQuarter(deps, WORKSPACE_ID, TODAY); // -> 2027Q2
+    await generateNextQuarter(deps, WORKSPACE_ID, TODAY); // -> 2027Q3
+    await generateNextQuarter(deps, WORKSPACE_ID, TODAY); // -> 2027Q4
+
+    await generateNextYear(deps, WORKSPACE_ID, TODAY);
+    const sprints = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+
+    expect(sprints[sprints.length - 1].quarterLabel).toBe("2028Q1");
+  });
+});
+
+describe("seedCurrentQuarterSprints", () => {
+  let deps: ReturnType<typeof buildDeps>;
+
+  beforeEach(() => {
+    deps = buildDeps();
+  });
+
+  it("generates only the current quarter — not next quarter too", async () => {
+    await seedCurrentQuarterSprints(deps, WORKSPACE_ID, TODAY);
+
+    const sprints = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+    const quarterLabels = [...new Set(sprints.map((s) => s.quarterLabel))];
+    expect(quarterLabels).toEqual(["2026Q3"]);
+    expect(sprints[0]).toMatchObject({ sprintIndex: 15, code: "2026Q3S3" });
+    expect(sprints[sprints.length - 1]).toMatchObject({ sprintIndex: 19, code: "2026Q3S7" });
+  });
+
+  it("a subsequent ensureSprintsUpToDate call (the normal read-time top-up) fills in next quarter", async () => {
+    await seedCurrentQuarterSprints(deps, WORKSPACE_ID, TODAY);
+
+    await ensureSprintsUpToDate(deps, WORKSPACE_ID, TODAY);
+    const sprints = await deps.sprintRepository.listByWorkspace(WORKSPACE_ID);
+
+    const quarterLabels = [...new Set(sprints.map((s) => s.quarterLabel))];
+    expect(quarterLabels).toEqual(["2026Q3", "2026Q4"]);
   });
 });

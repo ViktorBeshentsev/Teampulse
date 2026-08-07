@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as boardsApi from "../../api/boards";
 import * as workspacesApi from "../../api/workspaces";
@@ -12,7 +12,12 @@ vi.mock("../../api/boards");
 
 function RouteMarker() {
   const { workspaceKey } = useParams<{ workspaceKey?: string }>();
-  return <div data-testid="route-marker">{workspaceKey ?? "home"}</div>;
+  const location = useLocation();
+  return (
+    <div data-testid="route-marker" data-pathname={location.pathname}>
+      {workspaceKey ?? "home"}
+    </div>
+  );
 }
 
 function renderSidebar(initialPath = "/workspace/AC/board/Main") {
@@ -32,6 +37,15 @@ function renderSidebar(initialPath = "/workspace/AC/board/Main") {
           />
           <Route
             path="/workspace/:workspaceKey/epics"
+            element={
+              <>
+                <Sidebar />
+                <RouteMarker />
+              </>
+            }
+          />
+          <Route
+            path="/workspace/:workspaceKey"
             element={
               <>
                 <Sidebar />
@@ -113,13 +127,10 @@ describe("Sidebar", () => {
     expect(workspacesApi.deleteWorkspace).not.toHaveBeenCalled();
   });
 
-  it("navigates to another workspace's first board after deleting the active one", async () => {
+  it("navigates to another workspace's overview page after deleting the active one", async () => {
     vi.mocked(workspacesApi.listWorkspaces).mockResolvedValue([
       { id: "ws-1", name: "Acme Corp", key: "AC", createdAt: "", updatedAt: "" },
       { id: "ws-2", name: "Beta Inc", key: "BI", createdAt: "", updatedAt: "" },
-    ]);
-    vi.mocked(boardsApi.listBoards).mockResolvedValue([
-      { id: "board-9", workspaceId: "ws-2", name: "Main", type: "kanban", position: 0, createdAt: "", updatedAt: "" },
     ]);
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
@@ -165,6 +176,34 @@ describe("Sidebar", () => {
 
     await user.click(screen.getByRole("button", { name: 'Collapse workspace "Acme Corp"' }));
     expect(screen.queryByRole("button", { name: "Epics" })).not.toBeInTheDocument();
+  });
+
+  it("navigates to the workspace's own overview page when its name is clicked", async () => {
+    vi.mocked(workspacesApi.listWorkspaces).mockResolvedValue([
+      { id: "ws-1", name: "Acme Corp", key: "AC", createdAt: "", updatedAt: "" },
+      { id: "ws-2", name: "Beta Inc", key: "BI", createdAt: "", updatedAt: "" },
+    ]);
+    const user = userEvent.setup();
+    renderSidebar();
+    await screen.findByRole("button", { name: "Beta Inc" });
+
+    await user.click(screen.getByRole("button", { name: "Beta Inc" }));
+
+    expect(await screen.findByTestId("route-marker")).toHaveTextContent("BI");
+    expect(boardsApi.listBoards).not.toHaveBeenCalled();
+  });
+
+  it("navigates to the workspace's own overview page even when already viewing one of its boards (regression: used to no-op)", async () => {
+    const user = userEvent.setup();
+    renderSidebar("/workspace/AC/board/Main");
+    await screen.findByRole("button", { name: "Acme Corp" });
+    expect(screen.getByTestId("route-marker")).toHaveAttribute("data-pathname", "/workspace/AC/board/Main");
+
+    await user.click(screen.getByRole("button", { name: "Acme Corp" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("route-marker")).toHaveAttribute("data-pathname", "/workspace/AC");
+    });
   });
 
   it("navigates to the workspace's Epics page when clicked", async () => {

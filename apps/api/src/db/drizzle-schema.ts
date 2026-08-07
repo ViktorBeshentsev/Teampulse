@@ -17,6 +17,7 @@ export const workspacesTable = pgTable("workspaces", {
   name: text("name").notNull(),
   key: text("key").notNull(),
   nextTicketNumber: integer("next_ticket_number").notNull(),
+  description: text("description"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
 });

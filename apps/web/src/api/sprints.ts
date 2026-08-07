@@ -1,4 +1,4 @@
-import type { Sprint, UpdateSprintStatusInput } from "@teampulse/shared";
+import type { GenerateSprintPeriodInput, Sprint, UpdateSprintStatusInput } from "@teampulse/shared";
 
 async function parseResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -21,4 +21,15 @@ export function updateSprintStatus(id: string, input: UpdateSprintStatusInput): 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   }).then((res) => parseResponse<Sprint>(res));
+}
+
+export function generateNextSprintPeriod(
+  workspaceId: string,
+  input: GenerateSprintPeriodInput,
+): Promise<Sprint[]> {
+  return fetch(`/workspaces/${workspaceId}/sprints/quarters`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  }).then((res) => parseResponse<Sprint[]>(res));
 }

@@ -37,7 +37,7 @@ describe("sprint routes", () => {
     expect(res.statusCode).toBe(200);
     const sprints = res.json();
     expect(sprints.length).toBeGreaterThan(0);
-    expect(sprints[0]).toMatchObject({ code: "2026Q1S1", status: "completed" });
+    expect(sprints[0]).toMatchObject({ code: "2026Q3S3", status: "planned" });
   });
 
   it("is idempotent across repeated GETs", async () => {
@@ -120,11 +120,14 @@ describe("sprint routes", () => {
   it("rejects starting a sprint that is already completed", async () => {
     await ctx.app.inject({ method: "GET", url: `/workspaces/${WORKSPACE_ID}/sprints` });
     const sprints = await ctx.sprintRepository.listByWorkspace(WORKSPACE_ID);
-    const completed = sprints.find((s) => s.status === "completed")!;
+    // A brand-new workspace never has an already-completed sprint (that's
+    // the point of the "start from the current sprint" fix) — mark one
+    // completed directly to exercise this guard.
+    const completed = await ctx.sprintRepository.updateStatus(sprints[0].id, "completed");
 
     const res = await ctx.app.inject({
       method: "PATCH",
-      url: `/sprints/${completed.id}`,
+      url: `/sprints/${completed!.id}`,
       cookies: authCookies(ctx.app),
       payload: { status: "active" },
     });
@@ -207,5 +210,93 @@ describe("sprint routes", () => {
       payload: { status: "active" },
     });
     expect(res.statusCode).toBe(401);
+  });
+
+  describe("POST /workspaces/:workspaceId/sprints/quarters", () => {
+    it("extends generation by one quarter when unit is 'quarter'", async () => {
+      const before = await ctx.app.inject({ method: "GET", url: `/workspaces/${WORKSPACE_ID}/sprints` });
+      const beforeSprints = before.json();
+
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: `/workspaces/${WORKSPACE_ID}/sprints/quarters`,
+        cookies: authCookies(ctx.app),
+        payload: { unit: "quarter" },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const afterSprints = res.json();
+      expect(afterSprints.length).toBeGreaterThan(beforeSprints.length);
+      expect(afterSprints[afterSprints.length - 1].quarterLabel).toBe("2027Q1");
+    });
+
+    it("jumps to next year's Q1 when unit is 'year'", async () => {
+      const before = await ctx.app.inject({ method: "GET", url: `/workspaces/${WORKSPACE_ID}/sprints` });
+      const beforeSprints = before.json();
+
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: `/workspaces/${WORKSPACE_ID}/sprints/quarters`,
+        cookies: authCookies(ctx.app),
+        payload: { unit: "year" },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const afterSprints = res.json();
+      expect(afterSprints.length).toBeGreaterThan(beforeSprints.length);
+      expect(afterSprints[afterSprints.length - 1].quarterLabel).toBe("2027Q1");
+    });
+
+    it("works for a workspace with no sprints yet", async () => {
+      const otherWorkspaceId = "55555555-5555-5555-5555-555555555555";
+
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: `/workspaces/${otherWorkspaceId}/sprints/quarters`,
+        cookies: authCookies(ctx.app),
+        payload: { unit: "quarter" },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().length).toBeGreaterThan(0);
+    });
+
+    it("rejects an invalid unit", async () => {
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: `/workspaces/${WORKSPACE_ID}/sprints/quarters`,
+        cookies: authCookies(ctx.app),
+        payload: { unit: "month" },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it("rejects a second 'year' call in a row with 409 — the new latest quarter isn't a Q4 yet", async () => {
+      const freshWorkspaceId = "66666666-6666-6666-6666-666666666666";
+      const first = await ctx.app.inject({
+        method: "POST",
+        url: `/workspaces/${freshWorkspaceId}/sprints/quarters`,
+        cookies: authCookies(ctx.app),
+        payload: { unit: "year" },
+      });
+      expect(first.statusCode).toBe(200);
+
+      const second = await ctx.app.inject({
+        method: "POST",
+        url: `/workspaces/${freshWorkspaceId}/sprints/quarters`,
+        cookies: authCookies(ctx.app),
+        payload: { unit: "year" },
+      });
+      expect(second.statusCode).toBe(409);
+    });
+
+    it("returns 401 without authentication", async () => {
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: `/workspaces/${WORKSPACE_ID}/sprints/quarters`,
+        payload: { unit: "quarter" },
+      });
+      expect(res.statusCode).toBe(401);
+    });
   });
 });

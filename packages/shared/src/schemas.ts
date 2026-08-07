@@ -120,10 +120,22 @@ export const updateWorkspaceSchema = z
   .object({
     name: z.string().min(1).optional(),
     key: workspaceKeySchema.optional(),
+    // Same omit-vs-null convention as Task.epicId — omitted means "don't
+    // touch it", explicit null clears the description.
+    description: z.string().nullable().optional(),
   })
   .refine((obj) => Object.keys(obj).length > 0, {
     message: "At least one field must be provided",
   });
+
+// The "+ Add quarter"/"+ Add year" actions on the Workspace Overview page —
+// "quarter" extends generation by exactly one quarter, "year" jumps straight
+// to next year's Q1 (skipping any quarters still remaining in between).
+export const generateSprintPeriodSchema = z.object({
+  unit: z.enum(["quarter", "year"]),
+});
+
+export type GenerateSprintPeriodInput = z.infer<typeof generateSprintPeriodSchema>;
 
 export const boardTypeSchema = z.enum(BOARD_TYPES);
 

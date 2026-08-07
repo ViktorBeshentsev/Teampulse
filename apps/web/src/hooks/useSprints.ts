@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { UpdateSprintStatusInput } from "@teampulse/shared";
-import { getSprintByBoard, listSprints, updateSprintStatus } from "../api/sprints";
+import type { GenerateSprintPeriodInput, UpdateSprintStatusInput } from "@teampulse/shared";
+import { generateNextSprintPeriod, getSprintByBoard, listSprints, updateSprintStatus } from "../api/sprints";
 
 export function useSprints(workspaceId: string | undefined) {
   return useQuery({
@@ -29,6 +29,20 @@ export function useUpdateSprintStatus() {
       // sprint in the same workspace (starting one 409s a second, but
       // finishing one frees the workspace up to start the next).
       queryClient.invalidateQueries({ queryKey: ["sprints"] });
+    },
+  });
+}
+
+// The "+ Add quarter"/"+ Add year" actions on the workspace overview page —
+// extends generation beyond the current+next-quarter default the server
+// otherwise maintains on its own ("quarter": one more quarter; "year":
+// jumps straight to next year's Q1, skipping any remaining quarters).
+export function useGenerateNextSprintPeriod(workspaceId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: GenerateSprintPeriodInput) => generateNextSprintPeriod(workspaceId as string, input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sprints", workspaceId ?? "none"] });
     },
   });
 }

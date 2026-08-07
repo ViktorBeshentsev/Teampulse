@@ -4,6 +4,7 @@ import { createPool } from "../db/pool.js";
 import { runMigrations } from "../db/schema.js";
 import { PostgresBoardRepository } from "./postgres-board-repository.js";
 import { PostgresSprintRepository } from "./postgres-sprint-repository.js";
+import { DuplicateActiveSprintError } from "./sprint-repository.js";
 
 // Requires a reachable Postgres matching DATABASE_URL (defaults to the
 // docker-compose `postgres` service) — run `docker compose up -d postgres`
@@ -150,5 +151,73 @@ describe("PostgresSprintRepository", () => {
         endDate: "2026-01-18",
       }),
     ).rejects.toThrow();
+  });
+
+  it("rejects starting a second sprint while another is already active in the same workspace", async () => {
+    const boardA = await makeSprintBoard("2026Q1S1");
+    const boardB = await makeSprintBoard("2026Q1S2");
+    const first = await repo.create({
+      workspaceId,
+      boardId: boardA.id,
+      sprintIndex: 0,
+      quarterLabel: "2026Q1",
+      sprintNumberInQuarter: 1,
+      code: "2026Q1S1",
+      startDate: "2026-01-05",
+      endDate: "2026-01-18",
+    });
+    const second = await repo.create({
+      workspaceId,
+      boardId: boardB.id,
+      sprintIndex: 1,
+      quarterLabel: "2026Q1",
+      sprintNumberInQuarter: 2,
+      code: "2026Q1S2",
+      startDate: "2026-01-19",
+      endDate: "2026-02-01",
+    });
+    await repo.updateStatus(first.id, "active");
+
+    await expect(repo.updateStatus(second.id, "active")).rejects.toThrow(DuplicateActiveSprintError);
+    expect((await repo.get(second.id))?.status).toBe("planned");
+  });
+
+  it("never lets two concurrent start-sprint calls both succeed for the same workspace", async () => {
+    const boardA = await makeSprintBoard("2026Q1S1");
+    const boardB = await makeSprintBoard("2026Q1S2");
+    const first = await repo.create({
+      workspaceId,
+      boardId: boardA.id,
+      sprintIndex: 0,
+      quarterLabel: "2026Q1",
+      sprintNumberInQuarter: 1,
+      code: "2026Q1S1",
+      startDate: "2026-01-05",
+      endDate: "2026-01-18",
+    });
+    const second = await repo.create({
+      workspaceId,
+      boardId: boardB.id,
+      sprintIndex: 1,
+      quarterLabel: "2026Q1",
+      sprintNumberInQuarter: 2,
+      code: "2026Q1S2",
+      startDate: "2026-01-19",
+      endDate: "2026-02-01",
+    });
+
+    const results = await Promise.allSettled([
+      repo.updateStatus(first.id, "active"),
+      repo.updateStatus(second.id, "active"),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(DuplicateActiveSprintError);
+
+    const sprints = await repo.listByWorkspace(workspaceId);
+    expect(sprints.filter((s) => s.status === "active")).toHaveLength(1);
   });
 });

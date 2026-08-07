@@ -73,7 +73,12 @@ export class InMemoryWorkspaceRepository implements WorkspaceRepository {
         throw new DuplicateWorkspaceKeyError(input.key);
       }
     }
-    const updated: StoredWorkspace = { ...existing, ...input, updatedAt: new Date().toISOString() };
+    const updated: StoredWorkspace = {
+      ...existing,
+      ...input,
+      description: input.description === null ? undefined : (input.description ?? existing.description),
+      updatedAt: new Date().toISOString(),
+    };
     this.workspaces.set(id, updated);
     return toPublicWorkspace(updated);
   }

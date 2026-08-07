@@ -224,6 +224,7 @@ describe("index (server wiring)", () => {
       taskRepo.instances[0],
       boardRepo.instances[0],
       boardColumnRepo.instances[0],
+      sprintRepo.instances[0],
     );
     expect(boardRoutesMock).toHaveBeenCalledWith(app, boardRepo.instances[0], boardColumnRepo.instances[0]);
     expect(boardColumnRoutesMock).toHaveBeenCalledWith(app, boardColumnRepo.instances[0], taskRepo.instances[0]);

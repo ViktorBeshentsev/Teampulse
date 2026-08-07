@@ -73,6 +73,14 @@ export class InMemorySprintRepository implements SprintRepository {
     if (!existing) {
       return undefined;
     }
+    if (status === "active" && existing.status !== "active") {
+      const alreadyActive = [...this.sprints.values()].some(
+        (s) => s.workspaceId === existing.workspaceId && s.id !== id && s.status === "active",
+      );
+      if (alreadyActive) {
+        throw new DuplicateActiveSprintError(existing.workspaceId);
+      }
+    }
     const updated: Sprint = { ...existing, status, updatedAt: new Date().toISOString() };
     this.sprints.set(id, updated);
     return updated;
@@ -86,5 +94,14 @@ export class InMemorySprintRepository implements SprintRepository {
 export class DuplicateSprintIndexError extends Error {
   constructor(workspaceId: string, sprintIndex: number) {
     super(`Sprint index ${sprintIndex} already exists for workspace ${workspaceId}`);
+  }
+}
+
+// Mirrors the real partial unique index on (workspace_id) WHERE status =
+// 'active' — the race-condition backstop behind PATCH /sprints/:id's own
+// check-then-act pre-check (routes/sprints.ts).
+export class DuplicateActiveSprintError extends Error {
+  constructor(workspaceId: string) {
+    super(`Workspace ${workspaceId} already has an active sprint`);
   }
 }

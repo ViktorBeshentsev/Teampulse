@@ -63,6 +63,8 @@ function BoardPage() {
     <div className="flex flex-col gap-4">
       {board.type === "sprint" ? (
         <SprintHeader board={board} />
+      ) : board.type === "backlog" ? (
+        <h1 className="text-lg font-semibold text-ink">Backlog</h1>
       ) : (
         <BoardTabs workspaceId={workspace.id} workspaceKey={workspace.key} activeBoardId={board.id} />
       )}

@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, KanbanSquare, Plus, Trash2 } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type { Workspace } from "@teampulse/shared";
-import { listBoards } from "../../api/boards";
 import { useDeleteWorkspace, useWorkspaces } from "../../hooks/useWorkspaces";
 import CreateWorkspaceModal from "../CreateWorkspaceModal";
-import { LAST_BOARD_STORAGE_KEY, LAST_WORKSPACE_STORAGE_KEY } from "../../routes/boardStorage";
+import { LAST_WORKSPACE_STORAGE_KEY } from "../../routes/boardStorage";
 import WorkspaceNavTree from "./WorkspaceNavTree";
 
 function Sidebar() {
   const { workspaceKey: activeWorkspaceKey } = useParams<{ workspaceKey?: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const workspacesQuery = useWorkspaces();
   const deleteWorkspace = useDeleteWorkspace();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -28,14 +28,15 @@ function Sidebar() {
     });
   };
 
-  const goToWorkspace = async (workspace: Workspace) => {
-    if (workspace.key === activeWorkspaceKey) return;
-    const boards = await listBoards(workspace.id);
-    const board = boards[0];
-    if (!board) return;
+  const goToWorkspace = (workspace: Workspace) => {
+    // Compares the exact path, not just workspace.key === activeWorkspaceKey
+    // — that param is set on *any* route under this workspace (e.g. a board
+    // page), so a plain key comparison would silently no-op a click meant
+    // to leave that board and land on the Overview page below.
+    const overviewPath = `/workspace/${encodeURIComponent(workspace.key)}`;
+    if (location.pathname === overviewPath) return;
     localStorage.setItem(LAST_WORKSPACE_STORAGE_KEY, workspace.key);
-    localStorage.setItem(LAST_BOARD_STORAGE_KEY, board.name);
-    navigate(`/workspace/${encodeURIComponent(workspace.key)}/board/${encodeURIComponent(board.name)}`);
+    navigate(overviewPath);
   };
 
   const handleDelete = (workspace: Workspace) => {
@@ -48,11 +49,11 @@ function Sidebar() {
     }
     const remaining = (workspacesQuery.data ?? []).filter((w) => w.id !== workspace.id);
     deleteWorkspace.mutate(workspace.id, {
-      onSuccess: async () => {
+      onSuccess: () => {
         if (workspace.key !== activeWorkspaceKey) return;
         const next = remaining[0];
         if (next) {
-          await goToWorkspace(next);
+          goToWorkspace(next);
         } else {
           navigate("/");
         }
@@ -134,9 +135,9 @@ function Sidebar() {
       {isModalOpen && (
         <CreateWorkspaceModal
           onClose={() => setIsModalOpen(false)}
-          onCreated={async (workspace) => {
+          onCreated={(workspace) => {
             setIsModalOpen(false);
-            await goToWorkspace(workspace);
+            goToWorkspace(workspace);
           }}
         />
       )}

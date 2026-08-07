@@ -13,6 +13,7 @@ function mapRow(row: WorkspaceRow): Workspace {
     id: row.id,
     name: row.name,
     key: row.key,
+    description: row.description ?? undefined,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -81,6 +82,7 @@ export class PostgresWorkspaceRepository implements WorkspaceRepository {
         .set({
           ...(input.name !== undefined && { name: input.name }),
           ...(input.key !== undefined && { key: input.key }),
+          ...(input.description !== undefined && { description: input.description }),
           updatedAt: new Date(),
         })
         .where(eq(workspacesTable.id, id))

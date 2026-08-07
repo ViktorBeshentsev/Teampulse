@@ -3,7 +3,25 @@ import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Sprint, SprintStatus } from "@teampulse/shared";
 import { sprintsTable } from "../db/drizzle-schema.js";
+import { DuplicateActiveSprintError } from "./sprint-repository.js";
 import type { CreateSprintRepositoryInput, SprintRepository } from "./sprint-repository.js";
+
+// Postgres unique-violation error code — raised on the partial
+// sprints_one_active_per_workspace_idx constraint when two PATCHes race to
+// start a second active sprint in the same workspace.
+const UNIQUE_VIOLATION = "23505";
+
+function isUniqueViolation(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  if ("code" in error && error.code === UNIQUE_VIOLATION) {
+    return true;
+  }
+  // drizzle-orm wraps the underlying pg error in a DrizzleQueryError,
+  // exposing the original as `.cause` rather than re-throwing it directly.
+  return "cause" in error && isUniqueViolation(error.cause);
+}
 
 type SprintRow = typeof sprintsTable.$inferSelect;
 
@@ -83,11 +101,19 @@ export class PostgresSprintRepository implements SprintRepository {
   }
 
   async updateStatus(id: string, status: SprintStatus): Promise<Sprint | undefined> {
-    const [row] = await this.db
-      .update(sprintsTable)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(sprintsTable.id, id))
-      .returning();
-    return row ? mapRow(row) : undefined;
+    try {
+      const [row] = await this.db
+        .update(sprintsTable)
+        .set({ status, updatedAt: new Date() })
+        .where(eq(sprintsTable.id, id))
+        .returning();
+      return row ? mapRow(row) : undefined;
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        const existing = await this.get(id);
+        throw new DuplicateActiveSprintError(existing?.workspaceId ?? id);
+      }
+      throw error;
+    }
   }
 }

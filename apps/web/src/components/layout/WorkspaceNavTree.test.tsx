@@ -1,7 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as boardsApi from "../../api/boards";
 import WorkspaceNavTree from "./WorkspaceNavTree";
 
 // SprintTree has its own dedicated test file — stubbed here so this file
@@ -10,24 +12,39 @@ import WorkspaceNavTree from "./WorkspaceNavTree";
 vi.mock("./SprintTree", () => ({
   default: ({ workspaceId }: { workspaceId: string }) => <p>Sprint tree for {workspaceId}</p>,
 }));
+vi.mock("../../api/boards");
 
 function RouteMarker() {
-  const { workspaceKey } = useParams<{ workspaceKey?: string }>();
-  return <p>Landed on epics for: {workspaceKey}</p>;
+  const { workspaceKey, boardName } = useParams<{ workspaceKey?: string; boardName?: string }>();
+  return (
+    <p>
+      Landed on {boardName ? `board ${boardName}` : "epics"} for: {workspaceKey}
+    </p>
+  );
 }
 
 function renderTree() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={["/"]}>
-      <Routes>
-        <Route path="/" element={<WorkspaceNavTree workspaceId="ws-1" workspaceKey="TP" />} />
-        <Route path="/workspace/:workspaceKey/epics" element={<RouteMarker />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<WorkspaceNavTree workspaceId="ws-1" workspaceKey="TP" />} />
+          <Route path="/workspace/:workspaceKey/epics" element={<RouteMarker />} />
+          <Route path="/workspace/:workspaceKey/board/:boardName" element={<RouteMarker />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
 describe("WorkspaceNavTree", () => {
+  beforeEach(() => {
+    vi.mocked(boardsApi.listBoards).mockReset();
+    vi.mocked(boardsApi.createBoard).mockReset();
+    vi.mocked(boardsApi.listBoards).mockResolvedValue([]);
+  });
+
   it("does not render the sprint tree until Sprints is expanded", () => {
     renderTree();
 
@@ -60,5 +77,43 @@ describe("WorkspaceNavTree", () => {
     await user.click(screen.getByRole("button", { name: "Epics" }));
 
     await screen.findByText("Landed on epics for: TP");
+  });
+
+  it("always renders a Backlog link, even when the workspace has no backlog board yet", async () => {
+    renderTree();
+
+    expect(await screen.findByRole("button", { name: "Backlog" })).toBeInTheDocument();
+  });
+
+  it("navigates to the existing backlog board when one exists, without creating a new one", async () => {
+    vi.mocked(boardsApi.listBoards).mockResolvedValue([
+      { id: "board-1", workspaceId: "ws-1", name: "Backlog", type: "backlog", position: 0, createdAt: "", updatedAt: "" },
+    ]);
+    const user = userEvent.setup();
+    renderTree();
+
+    await user.click(await screen.findByRole("button", { name: "Backlog" }));
+
+    await screen.findByText("Landed on board Backlog for: TP");
+    expect(boardsApi.createBoard).not.toHaveBeenCalled();
+  });
+
+  it("creates a backlog board on demand and navigates to it when the workspace doesn't have one yet", async () => {
+    vi.mocked(boardsApi.createBoard).mockResolvedValue({
+      id: "board-2",
+      workspaceId: "ws-1",
+      name: "Backlog",
+      type: "backlog",
+      position: 0,
+      createdAt: "",
+      updatedAt: "",
+    });
+    const user = userEvent.setup();
+    renderTree();
+
+    await user.click(await screen.findByRole("button", { name: "Backlog" }));
+
+    expect(boardsApi.createBoard).toHaveBeenCalledWith("ws-1", { name: "Backlog", type: "backlog" });
+    await screen.findByText("Landed on board Backlog for: TP");
   });
 });

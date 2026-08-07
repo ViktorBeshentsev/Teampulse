@@ -246,6 +246,21 @@ describe("BoardPage", () => {
     expect(screen.queryByRole("button", { name: "New board" })).not.toBeInTheDocument();
   });
 
+  it("hides BoardTabs and shows a plain 'Backlog' heading for a backlog-type board", async () => {
+    vi.mocked(boardsApi.listBoards).mockResolvedValue([
+      { id: "board-1", workspaceId: "ws-1", name: "Main", type: "backlog", position: 0, createdAt: "", updatedAt: "" },
+    ]);
+    vi.mocked(boardColumnsApi.listBoardColumns).mockResolvedValue([
+      { id: "col-backlog", boardId: "board-1", label: "Backlog", position: 0, createdAt: "" },
+    ]);
+    vi.mocked(api.listTasks).mockResolvedValue([]);
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Backlog" });
+    expect(screen.queryByRole("button", { name: "New board" })).not.toBeInTheDocument();
+  });
+
   it("renders BacklogList instead of the Kanban columns for a backlog-type board", async () => {
     vi.mocked(boardsApi.listBoards).mockResolvedValue([
       { id: "board-1", workspaceId: "ws-1", name: "Main", type: "backlog", position: 0, createdAt: "", updatedAt: "" },

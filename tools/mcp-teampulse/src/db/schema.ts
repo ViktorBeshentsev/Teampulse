@@ -74,6 +74,8 @@ export const SCHEMA_SQL = `
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
+  ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS description TEXT;
+
   CREATE TABLE IF NOT EXISTS boards (
     id UUID PRIMARY KEY,
     workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -145,6 +147,7 @@ export const SCHEMA_SQL = `
   CREATE UNIQUE INDEX IF NOT EXISTS sprints_workspace_index_idx ON sprints (workspace_id, sprint_index);
   CREATE UNIQUE INDEX IF NOT EXISTS sprints_board_id_idx ON sprints (board_id);
   CREATE INDEX IF NOT EXISTS sprints_workspace_id_idx ON sprints (workspace_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS sprints_one_active_per_workspace_idx ON sprints (workspace_id) WHERE status = 'active';
 `;
 
 export async function runMigrations(pool: pg.Pool): Promise<void> {

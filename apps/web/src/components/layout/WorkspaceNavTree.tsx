@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { useBoards, useCreateBoard } from "../../hooks/useBoards";
 import SprintTree from "./SprintTree";
 
 interface WorkspaceNavTreeProps {
@@ -8,12 +9,29 @@ interface WorkspaceNavTreeProps {
   workspaceKey: string;
 }
 
-// Rendered under a workspace row in Sidebar.tsx when it's expanded — two
-// sibling entries: "Epics" (a plain navigation link) and "Sprints" (its own
-// expand/collapse, revealing SprintTree).
+// Rendered under a workspace row in Sidebar.tsx when it's expanded — three
+// sibling entries: "Epics" (a plain navigation link), "Sprints" (its own
+// expand/collapse, revealing SprintTree), and "Backlog" — always shown, even
+// for a pre-existing workspace from before auto-provisioning shipped that
+// doesn't have one yet: clicking it then creates the board first and
+// navigates once it's ready, rather than the link simply not existing.
 function WorkspaceNavTree({ workspaceId, workspaceKey }: WorkspaceNavTreeProps) {
   const navigate = useNavigate();
   const [isSprintsExpanded, setIsSprintsExpanded] = useState(false);
+  const boardsQuery = useBoards(workspaceId);
+  const createBoard = useCreateBoard(workspaceId);
+  const backlogBoard = boardsQuery.data?.find((board) => board.type === "backlog");
+
+  const goToBoard = (boardName: string) =>
+    navigate(`/workspace/${encodeURIComponent(workspaceKey)}/board/${encodeURIComponent(boardName)}`);
+
+  const handleBacklogClick = () => {
+    if (backlogBoard) {
+      goToBoard(backlogBoard.name);
+      return;
+    }
+    createBoard.mutate({ name: "Backlog", type: "backlog" }, { onSuccess: (board) => goToBoard(board.name) });
+  };
 
   return (
     <div className="ml-5 flex flex-col gap-0.5 border-l border-white/10 pl-2">
@@ -38,6 +56,14 @@ function WorkspaceNavTree({ workspaceId, workspaceKey }: WorkspaceNavTreeProps) 
         Sprints
       </button>
       {isSprintsExpanded && <SprintTree workspaceId={workspaceId} workspaceKey={workspaceKey} />}
+      <button
+        type="button"
+        onClick={handleBacklogClick}
+        disabled={createBoard.isPending}
+        className="rounded px-2 py-1 text-left text-xs font-medium text-white/60 hover:bg-white/5 hover:text-white disabled:opacity-60"
+      >
+        Backlog
+      </button>
     </div>
   );
 }

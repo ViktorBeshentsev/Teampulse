@@ -10,6 +10,7 @@ import * as workspacesApi from "./api/workspaces";
 import * as boardsApi from "./api/boards";
 import * as boardColumnsApi from "./api/board-columns";
 import * as epicsApi from "./api/epics";
+import * as sprintsApi from "./api/sprints";
 import { useCurrentUser } from "./hooks/useAuth";
 
 vi.mock("./api/tasks");
@@ -19,6 +20,7 @@ vi.mock("./api/workspaces");
 vi.mock("./api/boards");
 vi.mock("./api/board-columns");
 vi.mock("./api/epics");
+vi.mock("./api/sprints");
 vi.mock("./hooks/useAuth", async () => {
   const actual = await vi.importActual<typeof import("./hooks/useAuth")>("./hooks/useAuth");
   return {
@@ -54,6 +56,7 @@ describe("App", () => {
     ]);
     vi.mocked(notesApi.listNotes).mockResolvedValue([]);
     vi.mocked(epicsApi.listEpics).mockResolvedValue([]);
+    vi.mocked(sprintsApi.listSprints).mockResolvedValue([]);
   });
 
   it("redirects /task/:taskId to the task's canonical board+ticket URL", async () => {
@@ -149,6 +152,17 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "Write docs" })).toBeInTheDocument();
     expect(screen.getByText("TP-1")).toBeInTheDocument();
+  });
+
+  it("renders the workspace overview page at its bare URL", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada Lovelace", email: "ada@example.com" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+
+    renderApp("/workspace/AC");
+
+    expect(await screen.findByRole("heading", { name: "Acme Corp" })).toBeInTheDocument();
   });
 
   it("redirects an authenticated user at / to their first workspace/board", async () => {

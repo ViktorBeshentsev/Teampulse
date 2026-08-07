@@ -1,33 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import type { Sprint } from "@teampulse/shared";
 import { useSprints } from "../../hooks/useSprints";
+import { currentQuarterLabel, groupByQuarter } from "../../lib/sprintGrouping";
 
 interface SprintTreeProps {
   workspaceId: string;
   workspaceKey: string;
-}
-
-function groupByQuarter(sprints: Sprint[]): Map<string, Sprint[]> {
-  const groups = new Map<string, Sprint[]>();
-  for (const sprint of sprints) {
-    const existing = groups.get(sprint.quarterLabel);
-    if (existing) {
-      existing.push(sprint);
-    } else {
-      groups.set(sprint.quarterLabel, [sprint]);
-    }
-  }
-  return groups;
-}
-
-// "{year}Q{quarter}" strings sort correctly both lexicographically and
-// chronologically (4-digit year + single digit 1-4) — no date parsing needed.
-function currentQuarterLabel(): string {
-  const now = new Date();
-  const quarter = Math.floor(now.getUTCMonth() / 3) + 1;
-  return `${now.getUTCFullYear()}Q${quarter}`;
 }
 
 // Fetches a workspace's sprints (GET /workspaces/:id/sprints, which

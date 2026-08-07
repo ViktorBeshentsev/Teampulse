@@ -68,6 +68,18 @@ describe("InMemoryWorkspaceRepository", () => {
     expect(await repo.update("missing", { name: "Renamed" })).toBeUndefined();
   });
 
+  it("sets and clears a workspace's description", async () => {
+    const repo = new InMemoryWorkspaceRepository();
+    const workspace = await repo.create({ name: "TeamPulse", key: "TP" });
+    expect(workspace.description).toBeUndefined();
+
+    const withDescription = await repo.update(workspace.id, { description: "What this team does" });
+    expect(withDescription?.description).toBe("What this team does");
+
+    const cleared = await repo.update(workspace.id, { description: null });
+    expect(cleared?.description).toBeUndefined();
+  });
+
   it("removes a workspace", async () => {
     const repo = new InMemoryWorkspaceRepository();
     const workspace = await repo.create({ name: "TeamPulse", key: "TP" });

@@ -65,7 +65,14 @@ await userRoutes(app, userRepository);
 await githubRoutes(app, taskRepository, github);
 await noteRoutes(app, noteRepository);
 await authRoutes(app, userRepository);
-await workspaceRoutes(app, workspaceRepository, taskRepository, boardRepository, boardColumnRepository);
+await workspaceRoutes(
+  app,
+  workspaceRepository,
+  taskRepository,
+  boardRepository,
+  boardColumnRepository,
+  sprintRepository,
+);
 await boardRoutes(app, boardRepository, boardColumnRepository);
 await boardColumnRoutes(app, boardColumnRepository, taskRepository);
 await epicRoutes(app, taskRepository, workspaceRepository);

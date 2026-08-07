@@ -6,6 +6,7 @@ import EpicDetailPage from "./pages/EpicDetailPage";
 import EpicsPage from "./pages/EpicsPage";
 import TaskDetailPage from "./pages/TaskDetailPage";
 import TaskRedirectPage from "./pages/TaskRedirectPage";
+import WorkspaceOverviewPage from "./pages/WorkspaceOverviewPage";
 import BoardRedirect from "./routes/BoardRedirect";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -22,6 +23,14 @@ function App() {
           element={
             <AppShell rightSlot={<TopBarUserMenu />}>
               <BoardRedirect />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/workspace/:workspaceKey"
+          element={
+            <AppShell rightSlot={<TopBarUserMenu />}>
+              <WorkspaceOverviewPage />
             </AppShell>
           }
         />

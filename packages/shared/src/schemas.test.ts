@@ -8,6 +8,7 @@ import {
   createSubtaskSchema,
   createTaskSchema,
   createWorkspaceSchema,
+  generateSprintPeriodSchema,
   loginSchema,
   registerSchema,
   sprintStatusSchema,
@@ -367,6 +368,26 @@ describe("updateWorkspaceSchema", () => {
 
   it("rejects an empty object", () => {
     expect(() => updateWorkspaceSchema.parse({})).toThrow();
+  });
+
+  it("accepts a description-only patch", () => {
+    expect(() => updateWorkspaceSchema.parse({ description: "What this team does" })).not.toThrow();
+  });
+
+  it("accepts an explicit null to clear the description", () => {
+    expect(updateWorkspaceSchema.parse({ description: null })).toEqual({ description: null });
+  });
+});
+
+describe("generateSprintPeriodSchema", () => {
+  it("accepts 'quarter' and 'year'", () => {
+    expect(generateSprintPeriodSchema.parse({ unit: "quarter" })).toEqual({ unit: "quarter" });
+    expect(generateSprintPeriodSchema.parse({ unit: "year" })).toEqual({ unit: "year" });
+  });
+
+  it("rejects any other unit", () => {
+    expect(() => generateSprintPeriodSchema.parse({ unit: "month" })).toThrow();
+    expect(() => generateSprintPeriodSchema.parse({ unit: "" })).toThrow();
   });
 });
 

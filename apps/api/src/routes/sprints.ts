@@ -1,11 +1,17 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { ZodError } from "zod";
-import { updateSprintStatusSchema } from "@teampulse/shared";
+import { generateSprintPeriodSchema, updateSprintStatusSchema } from "@teampulse/shared";
 import { requireAuth } from "../auth/require-auth.js";
 import type { BoardColumnRepository } from "../repositories/board-column-repository.js";
 import type { BoardRepository } from "../repositories/board-repository.js";
+import { DuplicateActiveSprintError } from "../repositories/sprint-repository.js";
 import type { SprintRepository } from "../repositories/sprint-repository.js";
-import { ensureSprintsUpToDate } from "../services/sprint-service.js";
+import {
+  ensureSprintsUpToDate,
+  generateNextQuarter,
+  generateNextYear,
+  PreviousYearIncompleteError,
+} from "../services/sprint-service.js";
 
 export interface SprintRouteDependencies {
   sprintRepository: SprintRepository;
@@ -20,6 +26,28 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintRouteDepend
     const { workspaceId } = request.params as { workspaceId: string };
     await ensureSprintsUpToDate({ boardRepository, boardColumnRepository, sprintRepository }, workspaceId, new Date());
     return await sprintRepository.listByWorkspace(workspaceId);
+  });
+
+  // Explicitly extends generation beyond the current+next-quarter invariant
+  // ensureSprintsUpToDate maintains on its own — the "+ Add quarter"/
+  // "+ Add year" actions on the workspace overview page.
+  app.post("/workspaces/:workspaceId/sprints/quarters", { preHandler: requireAuth }, async (request, reply) => {
+    const { workspaceId } = request.params as { workspaceId: string };
+    try {
+      const input = generateSprintPeriodSchema.parse(request.body);
+      const deps = { boardRepository, boardColumnRepository, sprintRepository };
+      if (input.unit === "year") {
+        await generateNextYear(deps, workspaceId, new Date());
+      } else {
+        await generateNextQuarter(deps, workspaceId, new Date());
+      }
+      return await sprintRepository.listByWorkspace(workspaceId);
+    } catch (error) {
+      if (error instanceof PreviousYearIncompleteError) {
+        return reply.status(409).send({ error: error.message });
+      }
+      return handleZodError(error, reply);
+    }
   });
 
   app.get("/boards/:boardId/sprint", async (request, reply) => {
@@ -56,6 +84,12 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintRouteDepend
       const updated = await sprintRepository.updateStatus(id, input.status);
       return updated;
     } catch (error) {
+      // Race-condition backstop — the pre-check above catches the common
+      // case with a nicer message; this is what fires if two PATCHes
+      // actually raced past it (see the partial unique index in schema.ts).
+      if (error instanceof DuplicateActiveSprintError) {
+        return reply.status(409).send({ error: "Another sprint in this workspace is already active" });
+      }
       return handleZodError(error, reply);
     }
   });
