@@ -10,6 +10,9 @@ export const SCHEMA_SQL = `
   );
 
   ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'regular';
 
   CREATE TABLE IF NOT EXISTS tasks (
     id UUID PRIMARY KEY,
@@ -148,6 +151,50 @@ export const SCHEMA_SQL = `
   CREATE UNIQUE INDEX IF NOT EXISTS sprints_board_id_idx ON sprints (board_id);
   CREATE INDEX IF NOT EXISTS sprints_workspace_id_idx ON sprints (workspace_id);
   CREATE UNIQUE INDEX IF NOT EXISTS sprints_one_active_per_workspace_idx ON sprints (workspace_id) WHERE status = 'active';
+
+  -- Workspace access control + notifications: owned by apps/api (see
+  -- apps/api/src/db/schema.ts for the canAccessWorkspace model and the
+  -- accept/defer/dismiss state machine); mirrored here only so this package
+  -- can safely be the first process to connect. This package's own queries
+  -- never read or write these tables.
+  CREATE TABLE IF NOT EXISTS workspace_members (
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (workspace_id, user_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS workspace_invitations (
+    id UUID PRIMARY KEY,
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    invited_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    invited_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    accepted_at TIMESTAMPTZ,
+    dismissed_at TIMESTAMPTZ,
+    prompted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE INDEX IF NOT EXISTS workspace_invitations_invited_user_id_idx ON workspace_invitations (invited_user_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS workspace_invitations_live_idx
+    ON workspace_invitations (workspace_id, invited_user_id) WHERE accepted_at IS NULL AND dismissed_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS notifications (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    invitation_id UUID REFERENCES workspace_invitations(id) ON DELETE CASCADE,
+    task_id UUID REFERENCES tasks(id) ON DELETE CASCADE,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE INDEX IF NOT EXISTS notifications_user_id_idx ON notifications (user_id);
+
+  CREATE TABLE IF NOT EXISTS schema_backfills (
+    name TEXT PRIMARY KEY,
+    completed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
 `;
 
 export async function runMigrations(pool: pg.Pool): Promise<void> {

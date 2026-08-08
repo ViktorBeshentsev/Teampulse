@@ -11,6 +11,7 @@ import * as boardsApi from "./api/boards";
 import * as boardColumnsApi from "./api/board-columns";
 import * as epicsApi from "./api/epics";
 import * as sprintsApi from "./api/sprints";
+import * as notificationsApi from "./api/notifications";
 import { useCurrentUser } from "./hooks/useAuth";
 
 vi.mock("./api/tasks");
@@ -21,6 +22,7 @@ vi.mock("./api/boards");
 vi.mock("./api/board-columns");
 vi.mock("./api/epics");
 vi.mock("./api/sprints");
+vi.mock("./api/notifications");
 vi.mock("./hooks/useAuth", async () => {
   const actual = await vi.importActual<typeof import("./hooks/useAuth")>("./hooks/useAuth");
   return {
@@ -58,6 +60,7 @@ describe("App", () => {
     vi.mocked(notesApi.listNotes).mockResolvedValue([]);
     vi.mocked(epicsApi.listEpics).mockResolvedValue([]);
     vi.mocked(sprintsApi.listSprints).mockResolvedValue([]);
+    vi.mocked(notificationsApi.listNotifications).mockResolvedValue([]);
   });
 
   it("redirects /task/:taskId to the task's canonical board+ticket URL", async () => {
@@ -166,6 +169,27 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Acme Corp" })).toBeInTheDocument();
   });
 
+  it("renders a user's profile page at /profile/:name", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada Lovelace", email: "ada@example.com", createdAt: "2026-01-15T00:00:00.000Z" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+    vi.mocked(usersApi.listUsers).mockResolvedValue([
+      {
+        id: "1",
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+        createdAt: "2026-01-15T00:00:00.000Z",
+        role: "regular",
+      },
+    ]);
+
+    renderApp("/profile/AdaLovelace");
+
+    expect(await screen.findByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument();
+    expect(screen.getByText("ada@example.com")).toBeInTheDocument();
+  });
+
   it("renders the home page for an authenticated user at /, not a board redirect", async () => {
     vi.mocked(useCurrentUser).mockReturnValue({
       data: { id: "1", name: "Ada Lovelace", email: "ada@example.com" },
@@ -176,5 +200,39 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: /Ada Lovelace/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "+ New task" })).not.toBeInTheDocument();
+  });
+
+  it("renders the admin panel for an admin at /admin", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada Lovelace", email: "ada@example.com", role: "admin" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+
+    renderApp("/admin");
+
+    expect(await screen.findByRole("heading", { name: "Admin panel" })).toBeInTheDocument();
+  });
+
+  it("redirects a non-admin away from /admin to the home page", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada Lovelace", email: "ada@example.com", role: "regular" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+
+    renderApp("/admin");
+
+    expect(await screen.findByRole("heading", { name: /Ada Lovelace/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Admin panel" })).not.toBeInTheDocument();
+  });
+
+  it("renders the notifications page for any authenticated user at /notifications", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada Lovelace", email: "ada@example.com", role: "regular" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+
+    renderApp("/notifications");
+
+    expect(await screen.findByRole("heading", { name: "Notifications" })).toBeInTheDocument();
   });
 });

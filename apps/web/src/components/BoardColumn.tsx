@@ -14,8 +14,7 @@ function BoardColumn({ column, tasks, onOpenTask }: BoardColumnProps) {
   const usersQuery = useUsers();
   const { isOver, setNodeRef } = useDroppable({ id: column.id });
 
-  const assigneeName = (assigneeId?: string) =>
-    usersQuery.data?.find((user) => user.id === assigneeId)?.name;
+  const assignee = (assigneeId?: string) => usersQuery.data?.find((user) => user.id === assigneeId);
 
   return (
     <div
@@ -34,14 +33,18 @@ function BoardColumn({ column, tasks, onOpenTask }: BoardColumnProps) {
       </div>
 
       <div className="flex flex-col gap-2">
-        {tasks.map((task) => (
-          <TaskCard
-            key={task.id}
-            task={task}
-            assigneeName={assigneeName(task.assigneeId)}
-            onOpen={() => onOpenTask(task.key)}
-          />
-        ))}
+        {tasks.map((task) => {
+          const taskAssignee = assignee(task.assigneeId);
+          return (
+            <TaskCard
+              key={task.id}
+              task={task}
+              assigneeName={taskAssignee?.name}
+              assigneeAvatarUrl={taskAssignee?.avatarUrl}
+              onOpen={() => onOpenTask(task.key)}
+            />
+          );
+        })}
       </div>
     </div>
   );

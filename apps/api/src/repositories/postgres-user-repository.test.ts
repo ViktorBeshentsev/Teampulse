@@ -46,7 +46,22 @@ describe("PostgresUserRepository", () => {
   it("creates a user and does not expose the password hash", async () => {
     const user = await repo.create({ name: "Alice", email: "alice@example.com", passwordHash: "hash" });
 
-    expect(user).toEqual({ id: expect.any(String), name: "Alice", email: "alice@example.com" });
+    expect(user).toEqual({
+      id: expect.any(String),
+      name: "Alice",
+      email: "alice@example.com",
+      createdAt: expect.any(String),
+      avatarUrl: undefined,
+      role: "admin",
+    });
+  });
+
+  it("makes the first user admin and every subsequent one regular", async () => {
+    const first = await repo.create({ name: "Alice", email: "alice@example.com", passwordHash: "hash" });
+    const second = await repo.create({ name: "Bob", email: "bob@example.com", passwordHash: "hash" });
+
+    expect(first.role).toBe("admin");
+    expect(second.role).toBe("regular");
   });
 
   it("gets a user by id", async () => {
@@ -74,5 +89,41 @@ describe("PostgresUserRepository", () => {
     await expect(
       repo.create({ name: "Alice Two", email: "alice@example.com", passwordHash: "hash2" }),
     ).rejects.toThrow(DuplicateEmailError);
+  });
+
+  it("updates a user's avatarUrl", async () => {
+    const created = await repo.create({ name: "Alice", email: "alice@example.com", passwordHash: "hash" });
+
+    const updated = await repo.update(created.id, { avatarUrl: "/uploads/abc.png" });
+
+    expect(updated).toEqual({ ...created, avatarUrl: "/uploads/abc.png" });
+    expect((await repo.get(created.id))?.avatarUrl).toBe("/uploads/abc.png");
+  });
+
+  it("clears a user's avatarUrl with an explicit null", async () => {
+    const created = await repo.create({ name: "Alice", email: "alice@example.com", passwordHash: "hash" });
+    await repo.update(created.id, { avatarUrl: "/uploads/abc.png" });
+
+    const cleared = await repo.update(created.id, { avatarUrl: null });
+
+    expect(cleared).toEqual(created);
+    expect((await repo.get(created.id))?.avatarUrl).toBeUndefined();
+  });
+
+  it("returns undefined when updating a missing user", async () => {
+    expect(await repo.update(crypto.randomUUID(), { avatarUrl: "/uploads/abc.png" })).toBeUndefined();
+  });
+
+  it("sets a user's role", async () => {
+    const created = await repo.create({ name: "Alice", email: "alice@example.com", passwordHash: "hash" });
+
+    const updated = await repo.setRole(created.id, "moderator");
+
+    expect(updated?.role).toBe("moderator");
+    expect((await repo.get(created.id))?.role).toBe("moderator");
+  });
+
+  it("returns undefined when setting the role of a missing user", async () => {
+    expect(await repo.setRole(crypto.randomUUID(), "admin")).toBeUndefined();
   });
 });

@@ -2,10 +2,14 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { ZodError } from "zod";
 import { generateSprintPeriodSchema, updateSprintStatusSchema } from "@teampulse/shared";
 import { requireAuth } from "../auth/require-auth.js";
+import { requireRole } from "../auth/require-role.js";
+import { canAccessWorkspace } from "../auth/workspace-access.js";
 import type { BoardColumnRepository } from "../repositories/board-column-repository.js";
 import type { BoardRepository } from "../repositories/board-repository.js";
 import { DuplicateActiveSprintError } from "../repositories/sprint-repository.js";
 import type { SprintRepository } from "../repositories/sprint-repository.js";
+import type { UserRepository } from "../repositories/user-repository.js";
+import type { WorkspaceMemberRepository } from "../repositories/workspace-member-repository.js";
 import {
   ensureSprintsUpToDate,
   generateNextQuarter,
@@ -17,13 +21,19 @@ export interface SprintRouteDependencies {
   sprintRepository: SprintRepository;
   boardRepository: BoardRepository;
   boardColumnRepository: BoardColumnRepository;
+  userRepository: UserRepository;
+  memberRepository: WorkspaceMemberRepository;
 }
 
 export async function sprintRoutes(app: FastifyInstance, deps: SprintRouteDependencies) {
-  const { sprintRepository, boardRepository, boardColumnRepository } = deps;
+  const { sprintRepository, boardRepository, boardColumnRepository, userRepository, memberRepository } = deps;
+  const canManage = { preHandler: [requireAuth, requireRole(userRepository, "admin", "moderator")] };
 
-  app.get("/workspaces/:workspaceId/sprints", async (request) => {
+  app.get("/workspaces/:workspaceId/sprints", { preHandler: requireAuth }, async (request, reply) => {
     const { workspaceId } = request.params as { workspaceId: string };
+    if (!(await canAccessWorkspace(userRepository, memberRepository, request.user.id, workspaceId))) {
+      return reply.status(404).send({ error: "Workspace not found" });
+    }
     await ensureSprintsUpToDate({ boardRepository, boardColumnRepository, sprintRepository }, workspaceId, new Date());
     return await sprintRepository.listByWorkspace(workspaceId);
   });
@@ -31,8 +41,11 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintRouteDepend
   // Explicitly extends generation beyond the current+next-quarter invariant
   // ensureSprintsUpToDate maintains on its own — the "+ Add quarter"/
   // "+ Add year" actions on the workspace overview page.
-  app.post("/workspaces/:workspaceId/sprints/quarters", { preHandler: requireAuth }, async (request, reply) => {
+  app.post("/workspaces/:workspaceId/sprints/quarters", canManage, async (request, reply) => {
     const { workspaceId } = request.params as { workspaceId: string };
+    if (!(await canAccessWorkspace(userRepository, memberRepository, request.user.id, workspaceId))) {
+      return reply.status(404).send({ error: "Workspace not found" });
+    }
     try {
       const input = generateSprintPeriodSchema.parse(request.body);
       const deps = { boardRepository, boardColumnRepository, sprintRepository };
@@ -50,8 +63,12 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintRouteDepend
     }
   });
 
-  app.get("/boards/:boardId/sprint", async (request, reply) => {
+  app.get("/boards/:boardId/sprint", { preHandler: requireAuth }, async (request, reply) => {
     const { boardId } = request.params as { boardId: string };
+    const board = await boardRepository.get(boardId);
+    if (!board || !(await canAccessWorkspace(userRepository, memberRepository, request.user.id, board.workspaceId))) {
+      return reply.status(404).send({ error: "Board not found" });
+    }
     const sprint = await sprintRepository.getByBoardId(boardId);
     if (!sprint) {
       return reply.status(404).send({ error: "This board has no sprint" });
@@ -59,12 +76,15 @@ export async function sprintRoutes(app: FastifyInstance, deps: SprintRouteDepend
     return sprint;
   });
 
-  app.patch("/sprints/:id", { preHandler: requireAuth }, async (request, reply) => {
+  app.patch("/sprints/:id", canManage, async (request, reply) => {
     const { id } = request.params as { id: string };
     try {
       const input = updateSprintStatusSchema.parse(request.body);
       const sprint = await sprintRepository.get(id);
-      if (!sprint) {
+      if (
+        !sprint ||
+        !(await canAccessWorkspace(userRepository, memberRepository, request.user.id, sprint.workspaceId))
+      ) {
         return reply.status(404).send({ error: "Sprint not found" });
       }
       if (input.status === "active") {

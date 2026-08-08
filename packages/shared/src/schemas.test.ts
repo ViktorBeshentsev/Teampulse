@@ -9,6 +9,7 @@ import {
   createTaskSchema,
   createWorkspaceSchema,
   generateSprintPeriodSchema,
+  inviteToWorkspaceSchema,
   loginSchema,
   registerSchema,
   sprintStatusSchema,
@@ -22,6 +23,9 @@ import {
   updateTaskSchema,
   updateWorkspaceSchema,
   userCreatableBoardTypeSchema,
+  updateProfileSchema,
+  updateUserRoleSchema,
+  userRoleSchema,
   userSchema,
   workspaceKeySchema,
 } from "./schemas.js";
@@ -249,22 +253,99 @@ describe("createNoteSchema", () => {
 
 describe("userSchema", () => {
   const id = "11111111-1111-1111-1111-111111111111";
+  const createdAt = "2026-01-01T00:00:00.000Z";
 
-  it("accepts a valid user", () => {
-    const result = userSchema.parse({ id, name: "Alice", email: "alice@example.com" });
-    expect(result).toEqual({ id, name: "Alice", email: "alice@example.com" });
+  it("accepts a valid user with no avatarUrl", () => {
+    const result = userSchema.parse({ id, name: "Alice", email: "alice@example.com", createdAt, role: "regular" });
+    expect(result).toEqual({ id, name: "Alice", email: "alice@example.com", createdAt, role: "regular" });
+  });
+
+  it("accepts a valid user with an avatarUrl", () => {
+    const result = userSchema.parse({
+      id,
+      name: "Alice",
+      email: "alice@example.com",
+      createdAt,
+      avatarUrl: "/uploads/abc.png",
+      role: "regular",
+    });
+    expect(result.avatarUrl).toBe("/uploads/abc.png");
   });
 
   it("rejects a non-uuid id", () => {
-    expect(() => userSchema.parse({ id: "alice", name: "Alice", email: "alice@example.com" })).toThrow();
+    expect(() =>
+      userSchema.parse({ id: "alice", name: "Alice", email: "alice@example.com", createdAt, role: "regular" }),
+    ).toThrow();
   });
 
   it("rejects an empty name", () => {
-    expect(() => userSchema.parse({ id, name: "", email: "alice@example.com" })).toThrow();
+    expect(() =>
+      userSchema.parse({ id, name: "", email: "alice@example.com", createdAt, role: "regular" }),
+    ).toThrow();
   });
 
   it("rejects an invalid email", () => {
-    expect(() => userSchema.parse({ id, name: "Alice", email: "not-an-email" })).toThrow();
+    expect(() =>
+      userSchema.parse({ id, name: "Alice", email: "not-an-email", createdAt, role: "regular" }),
+    ).toThrow();
+  });
+
+  it("rejects a missing role", () => {
+    expect(() =>
+      userSchema.parse({ id, name: "Alice", email: "alice@example.com", createdAt }),
+    ).toThrow();
+  });
+
+  it("rejects an invalid role", () => {
+    expect(() =>
+      userSchema.parse({ id, name: "Alice", email: "alice@example.com", createdAt, role: "superadmin" }),
+    ).toThrow();
+  });
+});
+
+describe("userRoleSchema", () => {
+  it("accepts admin, moderator, and regular", () => {
+    expect(userRoleSchema.parse("admin")).toBe("admin");
+    expect(userRoleSchema.parse("moderator")).toBe("moderator");
+    expect(userRoleSchema.parse("regular")).toBe("regular");
+  });
+
+  it("rejects an unknown role", () => {
+    expect(() => userRoleSchema.parse("superadmin")).toThrow();
+  });
+});
+
+describe("updateUserRoleSchema", () => {
+  it("accepts a valid role", () => {
+    expect(updateUserRoleSchema.parse({ role: "moderator" })).toEqual({ role: "moderator" });
+  });
+
+  it("rejects an invalid role", () => {
+    expect(() => updateUserRoleSchema.parse({ role: "superadmin" })).toThrow();
+  });
+
+  it("rejects a missing role", () => {
+    expect(() => updateUserRoleSchema.parse({})).toThrow();
+  });
+});
+
+describe("updateProfileSchema", () => {
+  it("accepts a non-empty avatarUrl", () => {
+    expect(updateProfileSchema.parse({ avatarUrl: "/uploads/abc.png" })).toEqual({
+      avatarUrl: "/uploads/abc.png",
+    });
+  });
+
+  it("accepts an explicit null to clear it", () => {
+    expect(updateProfileSchema.parse({ avatarUrl: null })).toEqual({ avatarUrl: null });
+  });
+
+  it("rejects an empty avatarUrl", () => {
+    expect(() => updateProfileSchema.parse({ avatarUrl: "" })).toThrow();
+  });
+
+  it("rejects a missing avatarUrl", () => {
+    expect(() => updateProfileSchema.parse({})).toThrow();
   });
 });
 
@@ -376,6 +457,21 @@ describe("updateWorkspaceSchema", () => {
 
   it("accepts an explicit null to clear the description", () => {
     expect(updateWorkspaceSchema.parse({ description: null })).toEqual({ description: null });
+  });
+});
+
+describe("inviteToWorkspaceSchema", () => {
+  it("accepts a valid userId", () => {
+    const userId = "11111111-1111-1111-1111-111111111111";
+    expect(inviteToWorkspaceSchema.parse({ userId })).toEqual({ userId });
+  });
+
+  it("rejects a non-uuid userId", () => {
+    expect(() => inviteToWorkspaceSchema.parse({ userId: "alice" })).toThrow();
+  });
+
+  it("rejects a missing userId", () => {
+    expect(() => inviteToWorkspaceSchema.parse({})).toThrow();
   });
 });
 

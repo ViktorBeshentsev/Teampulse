@@ -2,12 +2,16 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useCurrentUser } from "../hooks/useAuth";
 import { useCreateGithubIssue, usePrStatus } from "../hooks/useGithubIntegration";
 import GithubIntegration from "./GithubIntegration";
 
 vi.mock("../hooks/useGithubIntegration", () => ({
   useCreateGithubIssue: vi.fn(),
   usePrStatus: vi.fn(),
+}));
+vi.mock("../hooks/useAuth", () => ({
+  useCurrentUser: vi.fn(),
 }));
 
 const baseTask: Task = {
@@ -31,6 +35,9 @@ describe("GithubIntegration", () => {
       isPending: false,
     } as ReturnType<typeof useCreateGithubIssue>);
     vi.mocked(usePrStatus).mockReturnValue({ data: undefined } as ReturnType<typeof usePrStatus>);
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u1", name: "Admin", email: "admin@example.com", role: "admin" },
+    } as ReturnType<typeof useCurrentUser>);
   });
 
   it("shows a Create issue button when the task has no linked issue", async () => {
@@ -71,5 +78,16 @@ describe("GithubIntegration", () => {
       "href",
       "https://github.com/o/r/pull/7",
     );
+  });
+
+  it("hides the Create issue button for a regular user", () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u2", name: "Regular", email: "regular@example.com", role: "regular" },
+    } as ReturnType<typeof useCurrentUser>);
+
+    const { container } = render(<GithubIntegration task={baseTask} />);
+
+    expect(screen.queryByRole("button", { name: "Create issue" })).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 });

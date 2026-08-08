@@ -168,7 +168,7 @@ describe("TaskDetailPanel", () => {
     vi.mocked(useUpdateTask).mockReturnValue({ mutate: updateTaskMutate } as ReturnType<typeof useUpdateTask>);
     vi.mocked(useUsers).mockReturnValue({ data: USERS } as ReturnType<typeof useUsers>);
     vi.mocked(useCurrentUser).mockReturnValue({
-      data: { id: "u1", name: "Bob", email: "bob@example.com" },
+      data: { id: "u1", name: "Bob", email: "bob@example.com", role: "admin" },
     } as ReturnType<typeof useCurrentUser>);
     // No sibling boards by default — MoveTaskControl renders nothing, same
     // as every test here that isn't specifically exercising the move flow.
@@ -421,5 +421,42 @@ describe("TaskDetailPanel", () => {
     renderPanel();
 
     expect(screen.queryByText(/^Subtask of/)).not.toBeInTheDocument();
+  });
+
+  describe("regular-user field restrictions", () => {
+    beforeEach(() => {
+      vi.mocked(useCurrentUser).mockReturnValue({
+        data: { id: "u1", name: "Bob", email: "bob@example.com", role: "regular" },
+      } as ReturnType<typeof useCurrentUser>);
+    });
+
+    it("hides priority, assignee, epic, and story-points selects", () => {
+      renderPanel();
+
+      expect(screen.queryByLabelText("Priority")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Assignee")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Epic")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Story points")).not.toBeInTheDocument();
+    });
+
+    it("hides the description edit/add controls", () => {
+      renderPanel({ task: { ...baseTask, description: undefined } });
+
+      expect(screen.queryByRole("button", { name: "+ Add description" })).not.toBeInTheDocument();
+    });
+
+    it("hides the edit-description button when a description already exists", () => {
+      renderPanel();
+
+      expect(screen.queryByRole("button", { name: "Edit description" })).not.toBeInTheDocument();
+    });
+
+    it("keeps the status select, move control, subtasks, and notes visible", () => {
+      renderPanel();
+
+      expect(screen.getByLabelText("Status")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "+ Add subtask" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Notes" })).toBeInTheDocument();
+    });
   });
 });

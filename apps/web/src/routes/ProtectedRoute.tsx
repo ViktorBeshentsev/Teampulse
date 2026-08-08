@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
+import InvitationPromptGate from "../components/InvitationPromptGate";
 import { useCurrentUser } from "../hooks/useAuth";
 
 function FullPageSpinner() {
@@ -25,7 +26,12 @@ function ProtectedRoute() {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  return <Outlet />;
+  return (
+    <>
+      <InvitationPromptGate />
+      <Outlet />
+    </>
+  );
 }
 
 export default ProtectedRoute;

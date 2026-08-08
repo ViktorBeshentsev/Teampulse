@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { useCurrentUser } from "../../hooks/useAuth";
 import { useBoards, useCreateBoard } from "../../hooks/useBoards";
+import { canManage } from "../../lib/roles";
 import SprintTree from "./SprintTree";
 
 interface WorkspaceNavTreeProps {
@@ -14,9 +16,12 @@ interface WorkspaceNavTreeProps {
 // expand/collapse, revealing SprintTree), and "Backlog" — always shown, even
 // for a pre-existing workspace from before auto-provisioning shipped that
 // doesn't have one yet: clicking it then creates the board first and
-// navigates once it's ready, rather than the link simply not existing.
+// navigates once it's ready, rather than the link simply not existing. Board
+// creation is admin/moderator-only (see apps/api/src/routes/boards.ts), so a
+// regular user clicking a not-yet-created Backlog just does nothing.
 function WorkspaceNavTree({ workspaceId, workspaceKey }: WorkspaceNavTreeProps) {
   const navigate = useNavigate();
+  const { data: currentUser } = useCurrentUser();
   const [isSprintsExpanded, setIsSprintsExpanded] = useState(false);
   const boardsQuery = useBoards(workspaceId);
   const createBoard = useCreateBoard(workspaceId);
@@ -28,6 +33,9 @@ function WorkspaceNavTree({ workspaceId, workspaceKey }: WorkspaceNavTreeProps) 
   const handleBacklogClick = () => {
     if (backlogBoard) {
       goToBoard(backlogBoard.name);
+      return;
+    }
+    if (!canManage(currentUser)) {
       return;
     }
     createBoard.mutate({ name: "Backlog", type: "backlog" }, { onSuccess: (board) => goToBoard(board.name) });

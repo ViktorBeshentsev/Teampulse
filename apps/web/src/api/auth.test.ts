@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getCurrentUser, login, logout, register } from "./auth";
+import { getCurrentUser, login, logout, register, updateProfile } from "./auth";
 
 function mockFetchOnce(response: Partial<Response>) {
   const fetchMock = vi.fn().mockResolvedValue({
@@ -100,5 +100,30 @@ describe("getCurrentUser", () => {
     mockFetchOnce({ ok: false, status: 500 });
 
     await expect(getCurrentUser()).rejects.toThrow("Request failed with status 500");
+  });
+});
+
+describe("updateProfile", () => {
+  it("patches JSON with credentials included and returns the parsed user", async () => {
+    const user = { id: "1", name: "Ada", email: "ada@example.com", createdAt: "" };
+    const fetchMock = mockFetchOnce({ json: async () => user });
+
+    const result = await updateProfile({ avatarUrl: "/uploads/abc.png" });
+
+    expect(fetchMock).toHaveBeenCalledWith("/auth/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ avatarUrl: "/uploads/abc.png" }),
+    });
+    expect(result).toEqual(user);
+  });
+
+  it("throws on a non-ok response", async () => {
+    mockFetchOnce({ ok: false, status: 400 });
+
+    await expect(updateProfile({ avatarUrl: "/uploads/abc.png" })).rejects.toThrow(
+      "Request failed with status 400",
+    );
   });
 });

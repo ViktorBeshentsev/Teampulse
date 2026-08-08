@@ -68,6 +68,16 @@ describe("BacklogList", () => {
     expect(screen.getByTitle("Alice Smith")).toHaveTextContent("AS");
   });
 
+  it("renders the assignee's avatar image when they have one", () => {
+    vi.mocked(useUsers).mockReturnValue({
+      data: [{ id: "u1", name: "Alice Smith", email: "alice@example.com", avatarUrl: "/uploads/abc.png" }],
+    } as ReturnType<typeof useUsers>);
+
+    render(<BacklogList tasks={[{ ...baseTask, assigneeId: "u1" }]} onOpenTask={onOpenTask} />);
+
+    expect(screen.getByRole("img", { name: "Alice Smith" })).toHaveAttribute("src", "/uploads/abc.png");
+  });
+
   it("shows Unassigned when there is no assignee", () => {
     render(<BacklogList tasks={[baseTask]} onOpenTask={onOpenTask} />);
 

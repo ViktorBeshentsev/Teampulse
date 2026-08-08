@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BoardPage from "./BoardPage";
 import * as api from "../api/tasks";
+import * as authApi from "../api/auth";
 import * as usersApi from "../api/users";
 import * as workspacesApi from "../api/workspaces";
 import * as boardsApi from "../api/boards";
@@ -12,6 +13,7 @@ import * as boardColumnsApi from "../api/board-columns";
 import * as sprintsApi from "../api/sprints";
 
 vi.mock("../api/tasks");
+vi.mock("../api/auth");
 vi.mock("../api/users");
 vi.mock("../api/workspaces");
 vi.mock("../api/boards");
@@ -59,6 +61,13 @@ describe("BoardPage", () => {
       { id: "board-1", workspaceId: "ws-1", name: "Main", type: "kanban", position: 0, createdAt: "", updatedAt: "" },
     ]);
     vi.mocked(boardColumnsApi.listBoardColumns).mockResolvedValue(COLUMNS);
+    vi.mocked(authApi.getCurrentUser).mockResolvedValue({
+      id: "u1",
+      name: "Admin",
+      email: "admin@example.com",
+      createdAt: "",
+      role: "admin",
+    });
   });
 
   it("renders the fetched tasks into the board", async () => {

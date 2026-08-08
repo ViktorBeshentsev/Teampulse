@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as boardsApi from "../../api/boards";
+import { useCurrentUser } from "../../hooks/useAuth";
 import WorkspaceNavTree from "./WorkspaceNavTree";
 
 // SprintTree has its own dedicated test file — stubbed here so this file
@@ -13,6 +14,9 @@ vi.mock("./SprintTree", () => ({
   default: ({ workspaceId }: { workspaceId: string }) => <p>Sprint tree for {workspaceId}</p>,
 }));
 vi.mock("../../api/boards");
+vi.mock("../../hooks/useAuth", () => ({
+  useCurrentUser: vi.fn(),
+}));
 
 function RouteMarker() {
   const { workspaceKey, boardName } = useParams<{ workspaceKey?: string; boardName?: string }>();
@@ -43,6 +47,9 @@ describe("WorkspaceNavTree", () => {
     vi.mocked(boardsApi.listBoards).mockReset();
     vi.mocked(boardsApi.createBoard).mockReset();
     vi.mocked(boardsApi.listBoards).mockResolvedValue([]);
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u1", name: "Admin", email: "admin@example.com", role: "admin" },
+    } as ReturnType<typeof useCurrentUser>);
   });
 
   it("does not render the sprint tree until Sprints is expanded", () => {
@@ -115,5 +122,17 @@ describe("WorkspaceNavTree", () => {
 
     expect(boardsApi.createBoard).toHaveBeenCalledWith("ws-1", { name: "Backlog", type: "backlog" });
     await screen.findByText("Landed on board Backlog for: TP");
+  });
+
+  it("does not create a backlog board for a regular user", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u1", name: "Regular", email: "regular@example.com", role: "regular" },
+    } as ReturnType<typeof useCurrentUser>);
+    const user = userEvent.setup();
+    renderTree();
+
+    await user.click(await screen.findByRole("button", { name: "Backlog" }));
+
+    expect(boardsApi.createBoard).not.toHaveBeenCalled();
   });
 });

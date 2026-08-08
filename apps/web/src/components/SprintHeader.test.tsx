@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Board, Sprint } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useCurrentUser } from "../hooks/useAuth";
 import { useSprintByBoard, useSprints, useUpdateSprintStatus } from "../hooks/useSprints";
 import SprintHeader from "./SprintHeader";
 
@@ -9,6 +10,9 @@ vi.mock("../hooks/useSprints", () => ({
   useSprintByBoard: vi.fn(),
   useSprints: vi.fn(),
   useUpdateSprintStatus: vi.fn(),
+}));
+vi.mock("../hooks/useAuth", () => ({
+  useCurrentUser: vi.fn(),
 }));
 
 const BOARD: Board = {
@@ -50,6 +54,9 @@ describe("SprintHeader", () => {
       isError: false,
     } as unknown as ReturnType<typeof useUpdateSprintStatus>);
     vi.mocked(useSprints).mockReturnValue({ data: [] } as ReturnType<typeof useSprints>);
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u1", name: "Admin", email: "admin@example.com", role: "admin" },
+    } as ReturnType<typeof useCurrentUser>);
   });
 
   it("renders nothing while the sprint hasn't loaded", () => {
@@ -131,5 +138,18 @@ describe("SprintHeader", () => {
     render(<SprintHeader board={BOARD} />);
 
     expect(screen.getByText("Failed to update the sprint.")).toBeInTheDocument();
+  });
+
+  it("hides Start Sprint and Finish Sprint buttons for a regular user", () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u2", name: "Regular", email: "regular@example.com", role: "regular" },
+    } as ReturnType<typeof useCurrentUser>);
+    vi.mocked(useSprintByBoard).mockReturnValue({
+      data: makeSprint({ status: "planned" }),
+    } as ReturnType<typeof useSprintByBoard>);
+
+    render(<SprintHeader board={BOARD} />);
+
+    expect(screen.queryByRole("button", { name: "Start Sprint" })).not.toBeInTheDocument();
   });
 });

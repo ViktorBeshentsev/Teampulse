@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { BOARD_TYPES, SPRINT_STATUSES, TASK_PRIORITIES, TASK_STATUSES, USER_CREATABLE_BOARD_TYPES } from "./types.js";
+import {
+  BOARD_TYPES,
+  SPRINT_STATUSES,
+  TASK_PRIORITIES,
+  TASK_STATUSES,
+  USER_CREATABLE_BOARD_TYPES,
+  USER_ROLES,
+} from "./types.js";
 
 export const taskStatusSchema = z.enum(TASK_STATUSES);
 
@@ -79,11 +86,32 @@ export const updateSprintStatusSchema = z.object({
 
 export type UpdateSprintStatusInput = z.infer<typeof updateSprintStatusSchema>;
 
+export const userRoleSchema = z.enum(USER_ROLES);
+
 export const userSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1),
   email: z.string().email(),
+  createdAt: z.string(),
+  avatarUrl: z.string().min(1).optional(),
+  role: userRoleSchema,
 });
+
+// Not `.url()` — POST /uploads returns a relative `/uploads/xxx.png` path,
+// same as how Markdown image embeds already work unvalidated as absolute.
+// Nullable so a client can explicitly clear it back to unset — same
+// convention assigneeId/epicId already use elsewhere.
+export const updateProfileSchema = z.object({
+  avatarUrl: z.string().min(1).nullable(),
+});
+
+// PATCH /users/:id/role — admin-only (see requireRole,
+// apps/api/src/auth/require-role.ts).
+export const updateUserRoleSchema = z.object({
+  role: userRoleSchema,
+});
+
+export type UpdateUserRoleInput = z.infer<typeof updateUserRoleSchema>;
 
 export const createNoteSchema = z.object({
   taskId: z.string().uuid().optional(),
@@ -127,6 +155,13 @@ export const updateWorkspaceSchema = z
   .refine((obj) => Object.keys(obj).length > 0, {
     message: "At least one field must be provided",
   });
+
+// POST /workspaces/:workspaceId/invitations — admin/moderator only.
+export const inviteToWorkspaceSchema = z.object({
+  userId: z.string().uuid(),
+});
+
+export type InviteToWorkspaceInput = z.infer<typeof inviteToWorkspaceSchema>;
 
 // The "+ Add quarter"/"+ Add year" actions on the Workspace Overview page —
 // "quarter" extends generation by exactly one quarter, "year" jumps straight
@@ -177,6 +212,7 @@ export type CreateNoteInput = z.infer<typeof createNoteSchema>;
 export type UpdateNoteInput = z.infer<typeof updateNoteSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
 export type UpdateWorkspaceInput = z.infer<typeof updateWorkspaceSchema>;
 export type CreateBoardInput = z.infer<typeof createBoardSchema>;

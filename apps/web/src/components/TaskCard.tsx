@@ -3,26 +3,19 @@ import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 import type { Task } from "@teampulse/shared";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
+import Avatar from "./Avatar";
 import GithubIntegration from "./GithubIntegration";
 import SubtaskParentHeader from "./SubtaskParentHeader";
 
 interface TaskCardProps {
   task: Task;
   assigneeName?: string;
+  assigneeAvatarUrl?: string;
   onOpen: () => void;
   isOverlay?: boolean;
 }
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
-}
-
-function TaskCard({ task, assigneeName, onOpen, isOverlay }: TaskCardProps) {
+function TaskCard({ task, assigneeName, assigneeAvatarUrl, onOpen, isOverlay }: TaskCardProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
     data: { columnId: task.columnId },
@@ -69,12 +62,7 @@ function TaskCard({ task, assigneeName, onOpen, isOverlay }: TaskCardProps) {
           </div>
 
           {assigneeName ? (
-            <span
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-light/40 text-xs font-semibold text-primary-dark"
-              title={assigneeName}
-            >
-              {initials(assigneeName)}
-            </span>
+            <Avatar name={assigneeName} avatarUrl={assigneeAvatarUrl} className="h-6 w-6 text-xs" />
           ) : (
             <span className="text-xs text-slate-400">Unassigned</span>
           )}

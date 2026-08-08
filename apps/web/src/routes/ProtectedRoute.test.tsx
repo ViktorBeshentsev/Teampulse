@@ -1,11 +1,21 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCurrentUser } from "../hooks/useAuth";
+import { useNotifications } from "../hooks/useNotifications";
 import ProtectedRoute from "./ProtectedRoute";
 
 vi.mock("../hooks/useAuth", () => ({
   useCurrentUser: vi.fn(),
+}));
+
+vi.mock("../hooks/useNotifications", () => ({
+  useNotifications: vi.fn(),
+}));
+
+vi.mock("../hooks/useInvitations", () => ({
+  useAcceptInvitation: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useDeferInvitation: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
 
 function renderAt(path: string) {
@@ -22,6 +32,10 @@ function renderAt(path: string) {
 }
 
 describe("ProtectedRoute", () => {
+  beforeEach(() => {
+    vi.mocked(useNotifications).mockReturnValue({ data: [] } as unknown as ReturnType<typeof useNotifications>);
+  });
+
   it("shows a spinner while loading", () => {
     vi.mocked(useCurrentUser).mockReturnValue({
       data: undefined,
@@ -53,5 +67,30 @@ describe("ProtectedRoute", () => {
     renderAt("/");
 
     expect(screen.getByText("Protected content")).toBeInTheDocument();
+  });
+
+  it("shows the invitation prompt alongside the outlet when there's an unprompted invitation", () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada", email: "ada@example.com" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+    vi.mocked(useNotifications).mockReturnValue({
+      data: [
+        {
+          id: "n-1",
+          type: "workspace_invitation",
+          createdAt: "",
+          invitationId: "inv-1",
+          workspaceId: "w-1",
+          workspaceName: "TeamPulse",
+          promptedAt: null,
+        },
+      ],
+    } as unknown as ReturnType<typeof useNotifications>);
+
+    renderAt("/");
+
+    expect(screen.getByText("Protected content")).toBeInTheDocument();
+    expect(screen.getByText("You've been invited")).toBeInTheDocument();
   });
 });

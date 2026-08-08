@@ -81,6 +81,21 @@ vi.mock("./repositories/postgres-sprint-repository.js", () => ({
   PostgresSprintRepository: sprintRepo.FakeRepository,
 }));
 
+const memberRepo = makeRepoFake();
+vi.mock("./repositories/postgres-workspace-member-repository.js", () => ({
+  PostgresWorkspaceMemberRepository: memberRepo.FakeRepository,
+}));
+
+const invitationRepo = makeRepoFake();
+vi.mock("./repositories/postgres-workspace-invitation-repository.js", () => ({
+  PostgresWorkspaceInvitationRepository: invitationRepo.FakeRepository,
+}));
+
+const notificationRepo = makeRepoFake();
+vi.mock("./repositories/postgres-notification-repository.js", () => ({
+  PostgresNotificationRepository: notificationRepo.FakeRepository,
+}));
+
 const taskRoutesMock = vi.fn().mockResolvedValue(undefined);
 const userRoutesMock = vi.fn().mockResolvedValue(undefined);
 const githubRoutesMock = vi.fn().mockResolvedValue(undefined);
@@ -91,6 +106,9 @@ const boardRoutesMock = vi.fn().mockResolvedValue(undefined);
 const boardColumnRoutesMock = vi.fn().mockResolvedValue(undefined);
 const epicRoutesMock = vi.fn().mockResolvedValue(undefined);
 const sprintRoutesMock = vi.fn().mockResolvedValue(undefined);
+const invitationRoutesMock = vi.fn().mockResolvedValue(undefined);
+const notificationRoutesMock = vi.fn().mockResolvedValue(undefined);
+const workspaceMemberRoutesMock = vi.fn().mockResolvedValue(undefined);
 const uploadRoutesMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("./routes/tasks.js", () => ({ taskRoutes: taskRoutesMock }));
@@ -103,6 +121,9 @@ vi.mock("./routes/boards.js", () => ({ boardRoutes: boardRoutesMock }));
 vi.mock("./routes/board-columns.js", () => ({ boardColumnRoutes: boardColumnRoutesMock }));
 vi.mock("./routes/epics.js", () => ({ epicRoutes: epicRoutesMock }));
 vi.mock("./routes/sprints.js", () => ({ sprintRoutes: sprintRoutesMock }));
+vi.mock("./routes/invitations.js", () => ({ invitationRoutes: invitationRoutesMock }));
+vi.mock("./routes/notifications.js", () => ({ notificationRoutes: notificationRoutesMock }));
+vi.mock("./routes/workspace-members.js", () => ({ workspaceMemberRoutes: workspaceMemberRoutesMock }));
 vi.mock("./routes/uploads.js", () => ({ uploadRoutes: uploadRoutesMock }));
 
 const fakeCookiePlugin = { name: "fake-cookie-plugin" };
@@ -118,12 +139,18 @@ const fakeStaticPlugin = { name: "fake-static-plugin" };
 vi.mock("@fastify/static", () => ({ default: fakeStaticPlugin }));
 
 const getMock = vi.fn();
+const postMock = vi.fn();
+const patchMock = vi.fn();
+const deleteMock = vi.fn();
 const listenMock = vi.fn();
 const logErrorMock = vi.fn();
 const registerMock = vi.fn().mockResolvedValue(undefined);
 
 class FakeFastifyApp {
   get = getMock;
+  post = postMock;
+  patch = patchMock;
+  delete = deleteMock;
   listen = listenMock;
   register = registerMock;
   log = { error: logErrorMock };
@@ -157,7 +184,18 @@ describe("index (server wiring)", () => {
   });
 
   it("constructs each repository with the shared pool", () => {
-    for (const repo of [taskRepo, userRepo, noteRepo, workspaceRepo, boardRepo, boardColumnRepo, sprintRepo]) {
+    for (const repo of [
+      taskRepo,
+      userRepo,
+      noteRepo,
+      workspaceRepo,
+      boardRepo,
+      boardColumnRepo,
+      sprintRepo,
+      memberRepo,
+      invitationRepo,
+      notificationRepo,
+    ]) {
       expect(repo.instances).toHaveLength(1);
       expect(repo.instances[0].pool).toBe(poolMock);
     }
@@ -210,10 +248,25 @@ describe("index (server wiring)", () => {
       boardRepository: boardRepo.instances[0],
       workspaceRepository: workspaceRepo.instances[0],
       sprintRepository: sprintRepo.instances[0],
+      userRepository: userRepo.instances[0],
+      memberRepository: memberRepo.instances[0],
+      notificationRepository: notificationRepo.instances[0],
     });
     expect(userRoutesMock).toHaveBeenCalledWith(app, userRepo.instances[0]);
-    expect(githubRoutesMock).toHaveBeenCalledWith(app, taskRepo.instances[0], expect.any(FakeRestGithubClient));
-    expect(noteRoutesMock).toHaveBeenCalledWith(app, noteRepo.instances[0]);
+    expect(githubRoutesMock).toHaveBeenCalledWith(
+      app,
+      taskRepo.instances[0],
+      expect.any(FakeRestGithubClient),
+      userRepo.instances[0],
+      memberRepo.instances[0],
+    );
+    expect(noteRoutesMock).toHaveBeenCalledWith(
+      app,
+      noteRepo.instances[0],
+      taskRepo.instances[0],
+      userRepo.instances[0],
+      memberRepo.instances[0],
+    );
     expect(authRoutesMock).toHaveBeenCalledWith(app, userRepo.instances[0]);
   });
 
@@ -226,14 +279,35 @@ describe("index (server wiring)", () => {
       boardRepo.instances[0],
       boardColumnRepo.instances[0],
       sprintRepo.instances[0],
+      userRepo.instances[0],
+      memberRepo.instances[0],
     );
-    expect(boardRoutesMock).toHaveBeenCalledWith(app, boardRepo.instances[0], boardColumnRepo.instances[0]);
-    expect(boardColumnRoutesMock).toHaveBeenCalledWith(app, boardColumnRepo.instances[0], taskRepo.instances[0]);
+    expect(boardRoutesMock).toHaveBeenCalledWith(
+      app,
+      boardRepo.instances[0],
+      boardColumnRepo.instances[0],
+      userRepo.instances[0],
+      memberRepo.instances[0],
+    );
+    expect(boardColumnRoutesMock).toHaveBeenCalledWith(
+      app,
+      boardColumnRepo.instances[0],
+      taskRepo.instances[0],
+      userRepo.instances[0],
+      boardRepo.instances[0],
+      memberRepo.instances[0],
+    );
   });
 
   it("registers epic routes with the app and matching repositories", () => {
     const app = fastifyAppInstances[0];
-    expect(epicRoutesMock).toHaveBeenCalledWith(app, taskRepo.instances[0], workspaceRepo.instances[0]);
+    expect(epicRoutesMock).toHaveBeenCalledWith(
+      app,
+      taskRepo.instances[0],
+      workspaceRepo.instances[0],
+      userRepo.instances[0],
+      memberRepo.instances[0],
+    );
   });
 
   it("registers sprint routes with the app and matching repositories", () => {
@@ -242,7 +316,35 @@ describe("index (server wiring)", () => {
       sprintRepository: sprintRepo.instances[0],
       boardRepository: boardRepo.instances[0],
       boardColumnRepository: boardColumnRepo.instances[0],
+      userRepository: userRepo.instances[0],
+      memberRepository: memberRepo.instances[0],
     });
+  });
+
+  it("registers invitation and notification routes with the app and matching repositories", () => {
+    const app = fastifyAppInstances[0];
+    expect(invitationRoutesMock).toHaveBeenCalledWith(
+      app,
+      invitationRepo.instances[0],
+      workspaceRepo.instances[0],
+      userRepo.instances[0],
+      memberRepo.instances[0],
+      notificationRepo.instances[0],
+    );
+    expect(notificationRoutesMock).toHaveBeenCalledWith(
+      app,
+      notificationRepo.instances[0],
+      invitationRepo.instances[0],
+      workspaceRepo.instances[0],
+      userRepo.instances[0],
+      taskRepo.instances[0],
+    );
+    expect(workspaceMemberRoutesMock).toHaveBeenCalledWith(
+      app,
+      workspaceRepo.instances[0],
+      userRepo.instances[0],
+      memberRepo.instances[0],
+    );
   });
 
   it("registers upload routes with the app and the loaded upload config", () => {

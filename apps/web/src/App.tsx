@@ -1,15 +1,19 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./components/layout/AppShell";
 import TopBarUserMenu from "./components/layout/TopBarUserMenu";
+import AdminPage from "./pages/AdminPage";
 import BoardPage from "./pages/BoardPage";
 import EpicDetailPage from "./pages/EpicDetailPage";
 import EpicsPage from "./pages/EpicsPage";
 import HomePage from "./pages/HomePage";
+import NotificationsPage from "./pages/NotificationsPage";
+import ProfilePage from "./pages/ProfilePage";
 import TaskDetailPage from "./pages/TaskDetailPage";
 import TaskRedirectPage from "./pages/TaskRedirectPage";
 import WorkspaceOverviewPage from "./pages/WorkspaceOverviewPage";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import AdminRoute from "./routes/AdminRoute";
 import ProtectedRoute from "./routes/ProtectedRoute";
 
 function App() {
@@ -74,6 +78,32 @@ function App() {
             </AppShell>
           }
         />
+        <Route
+          path="/profile/:name"
+          element={
+            <AppShell rightSlot={<TopBarUserMenu />}>
+              <ProfilePage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/notifications"
+          element={
+            <AppShell rightSlot={<TopBarUserMenu />}>
+              <NotificationsPage />
+            </AppShell>
+          }
+        />
+        <Route element={<AdminRoute />}>
+          <Route
+            path="/admin"
+            element={
+              <AppShell rightSlot={<TopBarUserMenu />}>
+                <AdminPage />
+              </AppShell>
+            }
+          />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -40,7 +40,13 @@ describe("auth routes", () => {
     });
 
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toEqual({ id: expect.any(String), name: "Alice", email: "alice@example.com" });
+    expect(res.json()).toEqual({
+      id: expect.any(String),
+      name: "Alice",
+      email: "alice@example.com",
+      createdAt: expect.any(String),
+      role: "admin",
+    });
     expect(res.headers["set-cookie"]).toBeDefined();
   });
 
@@ -85,7 +91,13 @@ describe("auth routes", () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ id: expect.any(String), name: "Alice", email: "alice@example.com" });
+    expect(res.json()).toEqual({
+      id: expect.any(String),
+      name: "Alice",
+      email: "alice@example.com",
+      createdAt: expect.any(String),
+      role: "admin",
+    });
     expect(res.headers["set-cookie"]).toBeDefined();
   });
 
@@ -148,7 +160,91 @@ describe("auth routes", () => {
 
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body).toEqual({ id: expect.any(String), name: "Alice", email: "alice@example.com" });
+    expect(body).toEqual({
+      id: expect.any(String),
+      name: "Alice",
+      email: "alice@example.com",
+      createdAt: expect.any(String),
+      role: "admin",
+    });
     expect(body.passwordHash).toBeUndefined();
+  });
+
+  it("returns 401 for PATCH /auth/me when unauthenticated", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: "/auth/me",
+      payload: { avatarUrl: "/uploads/abc.png" },
+    });
+
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("updates the authenticated caller's own avatarUrl", async () => {
+    const registerRes = await app.inject({
+      method: "POST",
+      url: "/auth/register",
+      payload: { name: "Alice", email: "alice@example.com", password: "password123" },
+    });
+    const token = extractCookie(registerRes.headers["set-cookie"]);
+
+    const res = await app.inject({
+      method: "PATCH",
+      url: "/auth/me",
+      cookies: { token },
+      payload: { avatarUrl: "/uploads/abc.png" },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ avatarUrl: "/uploads/abc.png" });
+
+    const meRes = await app.inject({ method: "GET", url: "/auth/me", cookies: { token } });
+    expect(meRes.json()).toMatchObject({ avatarUrl: "/uploads/abc.png" });
+  });
+
+  it("clears the caller's avatarUrl with an explicit null", async () => {
+    const registerRes = await app.inject({
+      method: "POST",
+      url: "/auth/register",
+      payload: { name: "Alice", email: "alice@example.com", password: "password123" },
+    });
+    const token = extractCookie(registerRes.headers["set-cookie"]);
+    await app.inject({
+      method: "PATCH",
+      url: "/auth/me",
+      cookies: { token },
+      payload: { avatarUrl: "/uploads/abc.png" },
+    });
+
+    const res = await app.inject({
+      method: "PATCH",
+      url: "/auth/me",
+      cookies: { token },
+      payload: { avatarUrl: null },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().avatarUrl).toBeUndefined();
+
+    const meRes = await app.inject({ method: "GET", url: "/auth/me", cookies: { token } });
+    expect(meRes.json().avatarUrl).toBeUndefined();
+  });
+
+  it("rejects an empty avatarUrl", async () => {
+    const registerRes = await app.inject({
+      method: "POST",
+      url: "/auth/register",
+      payload: { name: "Alice", email: "alice@example.com", password: "password123" },
+    });
+    const token = extractCookie(registerRes.headers["set-cookie"]);
+
+    const res = await app.inject({
+      method: "PATCH",
+      url: "/auth/me",
+      cookies: { token },
+      payload: { avatarUrl: "" },
+    });
+
+    expect(res.statusCode).toBe(400);
   });
 });

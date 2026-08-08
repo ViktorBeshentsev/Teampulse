@@ -1,12 +1,16 @@
 import cookie from "@fastify/cookie";
 import jwt from "@fastify/jwt";
 import Fastify from "fastify";
+import type { UserRole } from "@teampulse/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryBoardColumnRepository } from "../repositories/board-column-repository.js";
 import { InMemoryBoardRepository } from "../repositories/board-repository.js";
+import { InMemoryNotificationRepository } from "../repositories/notification-repository.js";
 import { InMemorySprintRepository } from "../repositories/sprint-repository.js";
 import { InMemoryTaskRepository } from "../repositories/task-repository.js";
 import type { TaskRepository } from "../repositories/task-repository.js";
+import { InMemoryUserRepository } from "../repositories/user-repository.js";
+import { InMemoryWorkspaceMemberRepository } from "../repositories/workspace-member-repository.js";
 import { InMemoryWorkspaceRepository } from "../repositories/workspace-repository.js";
 import { taskRoutes } from "./tasks.js";
 import type { TaskRouteDependencies } from "./tasks.js";
@@ -21,6 +25,9 @@ async function buildApp(taskRepositoryOverride?: TaskRepository) {
   const boardColumnRepository = new InMemoryBoardColumnRepository();
   const sprintRepository = new InMemorySprintRepository();
   const taskRepository = taskRepositoryOverride ?? new InMemoryTaskRepository();
+  const userRepository = new InMemoryUserRepository();
+  const memberRepository = new InMemoryWorkspaceMemberRepository();
+  const notificationRepository = new InMemoryNotificationRepository();
 
   const workspace = await workspaceRepository.create({ name: "TeamPulse", key: "TP" });
   const board = await boardRepository.create(workspace.id, { name: "Main" });
@@ -33,6 +40,9 @@ async function buildApp(taskRepositoryOverride?: TaskRepository) {
     boardRepository,
     workspaceRepository,
     sprintRepository,
+    userRepository,
+    memberRepository,
+    notificationRepository,
   };
   await taskRoutes(app, deps);
   return {
@@ -45,11 +55,48 @@ async function buildApp(taskRepositoryOverride?: TaskRepository) {
     boardRepository,
     boardColumnRepository,
     sprintRepository,
+    userRepository,
+    memberRepository,
+    notificationRepository,
   };
 }
 
-function authCookies(app: Awaited<ReturnType<typeof buildApp>>["app"], sub = "test-user") {
+// Signs an arbitrary, never-registered sub — only safe for GET /tasks/mine,
+// which never consults userRepository/memberRepository (assignment already
+// implies membership, see tasks.ts). Every other route now resolves
+// canAccessWorkspace, so use adminCookies/cookiesForRole for those.
+function rawCookies(app: Awaited<ReturnType<typeof buildApp>>["app"], sub: string) {
   return { token: app.jwt.sign({ sub }) };
+}
+
+// The very first user InMemoryUserRepository ever creates becomes admin
+// (see user-repository.ts) — used as the default authenticated caller for
+// every test that doesn't specifically exercise role/membership restrictions,
+// since admin bypasses membership entirely.
+async function adminCookies(ctx: Awaited<ReturnType<typeof buildApp>>) {
+  const existingAdmin = (await ctx.userRepository.list()).find((user) => user.role === "admin");
+  const admin =
+    existingAdmin ??
+    (await ctx.userRepository.create({ name: "Admin", email: "admin@example.com", passwordHash: "h" }));
+  return { token: ctx.app.jwt.sign({ sub: admin.id }) };
+}
+
+async function cookiesForRole(ctx: Awaited<ReturnType<typeof buildApp>>, role: UserRole) {
+  await adminCookies(ctx);
+  const user = await ctx.userRepository.create({ name: "Subject", email: "subject@example.com", passwordHash: "h" });
+  await ctx.userRepository.setRole(user.id, role);
+  return { token: ctx.app.jwt.sign({ sub: user.id }) };
+}
+
+// A regular user who is already a member of ctx.workspace — the baseline
+// identity for tests exercising regular-user behavior on tasks that DO
+// require membership (as opposed to cookiesForRole("regular"), which is a
+// non-member and now gets 404'd by canAccessWorkspace before anything else).
+async function memberCookies(ctx: Awaited<ReturnType<typeof buildApp>>) {
+  const cookies = await cookiesForRole(ctx, "regular");
+  const [regularUser] = (await ctx.userRepository.list()).filter((user) => user.role === "regular");
+  await ctx.memberRepository.addMember(ctx.workspace.id, regularUser.id);
+  return { cookies, userId: regularUser.id };
 }
 
 describe("task routes", () => {
@@ -63,7 +110,7 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: ctx.columnId },
     });
     expect(createRes.statusCode).toBe(201);
@@ -72,7 +119,7 @@ describe("task routes", () => {
     expect(created.key).toBe("TP-1");
     expect(created.priority).toBe("medium");
 
-    const listRes = await ctx.app.inject({ method: "GET", url: "/tasks" });
+    const listRes = await ctx.app.inject({ method: "GET", url: "/tasks", cookies: await adminCookies(ctx) });
     expect(listRes.statusCode).toBe(200);
     expect(listRes.json()).toEqual([created]);
   });
@@ -81,7 +128,7 @@ describe("task routes", () => {
     const res = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "", columnId: ctx.columnId },
     });
     expect(res.statusCode).toBe(400);
@@ -91,7 +138,7 @@ describe("task routes", () => {
     const res = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs" },
     });
     expect(res.statusCode).toBe(400);
@@ -101,22 +148,27 @@ describe("task routes", () => {
     const res = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: "00000000-0000-0000-0000-000000000000" },
     });
     expect(res.statusCode).toBe(400);
   });
 
   it("returns 404 for a missing task", async () => {
-    const res = await ctx.app.inject({ method: "GET", url: "/tasks/missing" });
+    const res = await ctx.app.inject({ method: "GET", url: "/tasks/missing", cookies: await adminCookies(ctx) });
     expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 401 for GET /tasks/:id without authentication", async () => {
+    const res = await ctx.app.inject({ method: "GET", url: "/tasks/missing" });
+    expect(res.statusCode).toBe(401);
   });
 
   it("updates and deletes a task", async () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: ctx.columnId },
     });
     const { id } = createRes.json();
@@ -124,7 +176,7 @@ describe("task routes", () => {
     const patchRes = await ctx.app.inject({
       method: "PATCH",
       url: `/tasks/${id}`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { columnId: ctx.otherColumnId },
     });
     expect(patchRes.statusCode).toBe(200);
@@ -133,11 +185,11 @@ describe("task routes", () => {
     const deleteRes = await ctx.app.inject({
       method: "DELETE",
       url: `/tasks/${id}`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
     });
     expect(deleteRes.statusCode).toBe(204);
 
-    const getRes = await ctx.app.inject({ method: "GET", url: `/tasks/${id}` });
+    const getRes = await ctx.app.inject({ method: "GET", url: `/tasks/${id}`, cookies: await adminCookies(ctx) });
     expect(getRes.statusCode).toBe(404);
   });
 
@@ -145,12 +197,16 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: ctx.columnId },
     });
     const created = createRes.json();
 
-    const getRes = await ctx.app.inject({ method: "GET", url: `/tasks/${created.id}` });
+    const getRes = await ctx.app.inject({
+      method: "GET",
+      url: `/tasks/${created.id}`,
+      cookies: await adminCookies(ctx),
+    });
 
     expect(getRes.statusCode).toBe(200);
     expect(getRes.json()).toEqual(created);
@@ -160,19 +216,23 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: ctx.columnId },
     });
     const created = createRes.json();
 
-    const getRes = await ctx.app.inject({ method: "GET", url: `/tasks/key/${created.key}` });
+    const getRes = await ctx.app.inject({
+      method: "GET",
+      url: `/tasks/key/${created.key}`,
+      cookies: await adminCookies(ctx),
+    });
 
     expect(getRes.statusCode).toBe(200);
     expect(getRes.json()).toEqual(created);
   });
 
   it("returns 404 for a missing task key", async () => {
-    const res = await ctx.app.inject({ method: "GET", url: "/tasks/key/NOPE-1" });
+    const res = await ctx.app.inject({ method: "GET", url: "/tasks/key/NOPE-1", cookies: await adminCookies(ctx) });
     expect(res.statusCode).toBe(404);
   });
 
@@ -180,19 +240,23 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: ctx.columnId },
     });
     const { id } = createRes.json();
 
-    const res = await ctx.app.inject({ method: "GET", url: `/tasks/${id}/board` });
+    const res = await ctx.app.inject({ method: "GET", url: `/tasks/${id}/board`, cookies: await adminCookies(ctx) });
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual(ctx.board);
   });
 
   it("returns 404 for a task's board when the task is missing", async () => {
-    const res = await ctx.app.inject({ method: "GET", url: "/tasks/missing/board" });
+    const res = await ctx.app.inject({
+      method: "GET",
+      url: "/tasks/missing/board",
+      cookies: await adminCookies(ctx),
+    });
     expect(res.statusCode).toBe(404);
   });
 
@@ -204,7 +268,11 @@ describe("task routes", () => {
       isEpic: true,
     });
 
-    const res = await ctx.app.inject({ method: "GET", url: `/tasks/${epic.id}/board` });
+    const res = await ctx.app.inject({
+      method: "GET",
+      url: `/tasks/${epic.id}/board`,
+      cookies: await adminCookies(ctx),
+    });
     expect(res.statusCode).toBe(404);
   });
 
@@ -221,18 +289,18 @@ describe("task routes", () => {
       const mineRes = await ctx.app.inject({
         method: "POST",
         url: "/tasks",
-        cookies: authCookies(ctx.app),
+        cookies: await adminCookies(ctx),
         payload: { title: "Mine", columnId: ctx.columnId, assigneeId: ME },
       });
       const mine = mineRes.json();
       await ctx.app.inject({
         method: "POST",
         url: "/tasks",
-        cookies: authCookies(ctx.app),
+        cookies: await adminCookies(ctx),
         payload: { title: "Someone else's", columnId: ctx.columnId, assigneeId: SOMEONE_ELSE },
       });
 
-      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: authCookies(ctx.app, ME) });
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: rawCookies(ctx.app, ME) });
 
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual([{ task: mine, board: ctx.board, workspace: ctx.workspace, sprint: null }]);
@@ -244,12 +312,12 @@ describe("task routes", () => {
       const createRes = await ctx.app.inject({
         method: "POST",
         url: "/tasks",
-        cookies: authCookies(ctx.app),
+        cookies: await adminCookies(ctx),
         payload: { title: "Backlog ticket", columnId: backlogColumn.id, assigneeId: ME },
       });
       const task = createRes.json();
 
-      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: authCookies(ctx.app, ME) });
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: rawCookies(ctx.app, ME) });
 
       expect(res.json()).toEqual([{ task, board: backlogBoard, workspace: ctx.workspace, sprint: null }]);
     });
@@ -270,19 +338,23 @@ describe("task routes", () => {
       const createRes = await ctx.app.inject({
         method: "POST",
         url: "/tasks",
-        cookies: authCookies(ctx.app),
+        cookies: await adminCookies(ctx),
         payload: { title: "Sprint ticket", columnId: sprintColumn.id, assigneeId: ME },
       });
       const task = createRes.json();
 
-      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: authCookies(ctx.app, ME) });
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: rawCookies(ctx.app, ME) });
 
       expect(res.json()).toEqual([{ task, board: sprintBoard, workspace: ctx.workspace, sprint }]);
     });
   });
 
   it("rejects an invalid priority filter", async () => {
-    const res = await ctx.app.inject({ method: "GET", url: "/tasks?priority=bogus" });
+    const res = await ctx.app.inject({
+      method: "GET",
+      url: "/tasks?priority=bogus",
+      cookies: await adminCookies(ctx),
+    });
     expect(res.statusCode).toBe(400);
   });
 
@@ -290,18 +362,22 @@ describe("task routes", () => {
     await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Low", columnId: ctx.columnId, priority: "low" },
     });
     const highRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "High", columnId: ctx.columnId, priority: "high" },
     });
     const high = highRes.json();
 
-    const listRes = await ctx.app.inject({ method: "GET", url: "/tasks?priority=high" });
+    const listRes = await ctx.app.inject({
+      method: "GET",
+      url: "/tasks?priority=high",
+      cookies: await adminCookies(ctx),
+    });
     expect(listRes.json()).toEqual([high]);
   });
 
@@ -309,19 +385,24 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "In board", columnId: ctx.columnId },
     });
     const created = createRes.json();
 
-    const listRes = await ctx.app.inject({ method: "GET", url: `/tasks?boardId=${ctx.board.id}` });
+    const listRes = await ctx.app.inject({
+      method: "GET",
+      url: `/tasks?boardId=${ctx.board.id}`,
+      cookies: await adminCookies(ctx),
+    });
     expect(listRes.json()).toEqual([created]);
 
     const otherBoardRes = await ctx.app.inject({
       method: "GET",
       url: "/tasks?boardId=00000000-0000-0000-0000-000000000000",
+      cookies: await adminCookies(ctx),
     });
-    expect(otherBoardRes.json()).toEqual([]);
+    expect(otherBoardRes.json()).toEqual({ error: "Board not found" });
   });
 
   it("filters by epicId", async () => {
@@ -334,18 +415,22 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Linked task", columnId: ctx.columnId },
     });
     const created = createRes.json();
     await ctx.app.inject({
       method: "PATCH",
       url: `/tasks/${created.id}`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { epicId: epic.id },
     });
 
-    const listRes = await ctx.app.inject({ method: "GET", url: `/tasks?epicId=${epic.id}` });
+    const listRes = await ctx.app.inject({
+      method: "GET",
+      url: `/tasks?epicId=${epic.id}`,
+      cookies: await adminCookies(ctx),
+    });
     const results = listRes.json();
     expect(results).toHaveLength(1);
     expect(results[0].id).toBe(created.id);
@@ -353,8 +438,9 @@ describe("task routes", () => {
     const noneRes = await ctx.app.inject({
       method: "GET",
       url: "/tasks?epicId=00000000-0000-0000-0000-000000000000",
+      cookies: await adminCookies(ctx),
     });
-    expect(noneRes.json()).toEqual([]);
+    expect(noneRes.statusCode).toBe(404);
   });
 
   it("sets and clears a task's epicId via PATCH", async () => {
@@ -367,7 +453,7 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Task", columnId: ctx.columnId },
     });
     const { id } = createRes.json();
@@ -375,7 +461,7 @@ describe("task routes", () => {
     const setRes = await ctx.app.inject({
       method: "PATCH",
       url: `/tasks/${id}`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { epicId: epic.id },
     });
     expect(setRes.json().epicId).toBe(epic.id);
@@ -383,7 +469,7 @@ describe("task routes", () => {
     const clearRes = await ctx.app.inject({
       method: "PATCH",
       url: `/tasks/${id}`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { epicId: null },
     });
     expect(clearRes.json().epicId).toBeUndefined();
@@ -393,7 +479,7 @@ describe("task routes", () => {
     const parentRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Parent task", columnId: ctx.columnId },
     });
     const parent = parentRes.json();
@@ -401,7 +487,7 @@ describe("task routes", () => {
     const subtaskRes = await ctx.app.inject({
       method: "POST",
       url: `/tasks/${parent.id}/subtasks`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Subtask one" },
     });
 
@@ -420,7 +506,7 @@ describe("task routes", () => {
     const parentRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Parent task", columnId: ctx.columnId },
     });
     const parent = parentRes.json();
@@ -428,18 +514,41 @@ describe("task routes", () => {
     const subtaskRes = await ctx.app.inject({
       method: "POST",
       url: `/tasks/${parent.id}/subtasks`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Subtask one", columnId: ctx.otherColumnId },
     });
 
     expect(subtaskRes.json().columnId).toBe(ctx.otherColumnId);
   });
 
+  it("rejects an explicitly given columnId that belongs to a different workspace's board", async () => {
+    const otherBoard = await ctx.boardRepository.create("99999999-9999-9999-9999-999999999999", {
+      name: "Other board",
+    });
+    const otherColumn = await ctx.boardColumnRepository.create(otherBoard.id, { label: "Todo" });
+    const parentRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Parent task", columnId: ctx.columnId },
+    });
+    const parent = parentRes.json();
+
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: `/tasks/${parent.id}/subtasks`,
+      cookies: await adminCookies(ctx),
+      payload: { title: "Subtask", columnId: otherColumn.id },
+    });
+
+    expect(res.statusCode).toBe(400);
+  });
+
   it("returns 404 when creating a subtask under a missing parent", async () => {
     const res = await ctx.app.inject({
       method: "POST",
       url: "/tasks/missing/subtasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Subtask" },
     });
     expect(res.statusCode).toBe(404);
@@ -456,7 +565,7 @@ describe("task routes", () => {
     const res = await ctx.app.inject({
       method: "POST",
       url: `/tasks/${epic.id}/subtasks`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Subtask" },
     });
     expect(res.statusCode).toBe(404);
@@ -466,7 +575,7 @@ describe("task routes", () => {
     const parentRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Parent task", columnId: ctx.columnId },
     });
     const parent = parentRes.json();
@@ -483,19 +592,23 @@ describe("task routes", () => {
     const parentRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Parent task", columnId: ctx.columnId },
     });
     const parent = parentRes.json();
     const subtaskRes = await ctx.app.inject({
       method: "POST",
       url: `/tasks/${parent.id}/subtasks`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Subtask" },
     });
     const subtask = subtaskRes.json();
 
-    const listRes = await ctx.app.inject({ method: "GET", url: `/tasks?parentTaskId=${parent.id}` });
+    const listRes = await ctx.app.inject({
+      method: "GET",
+      url: `/tasks?parentTaskId=${parent.id}`,
+      cookies: await adminCookies(ctx),
+    });
     const results = listRes.json();
     expect(results).toHaveLength(1);
     expect(results[0].id).toBe(subtask.id);
@@ -505,7 +618,7 @@ describe("task routes", () => {
     const res = await ctx.app.inject({
       method: "PATCH",
       url: "/tasks/missing",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { columnId: ctx.otherColumnId },
     });
     expect(res.statusCode).toBe(404);
@@ -515,7 +628,7 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: ctx.columnId },
     });
     const { id } = createRes.json();
@@ -523,8 +636,30 @@ describe("task routes", () => {
     const res = await ctx.app.inject({
       method: "PATCH",
       url: `/tasks/${id}`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { columnId: "00000000-0000-0000-0000-000000000000" },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("rejects a PATCH columnId that belongs to a different workspace's board", async () => {
+    const otherBoard = await ctx.boardRepository.create("99999999-9999-9999-9999-999999999999", {
+      name: "Other board",
+    });
+    const otherColumn = await ctx.boardColumnRepository.create(otherBoard.id, { label: "Todo" });
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+
+    const res = await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies: await adminCookies(ctx),
+      payload: { columnId: otherColumn.id },
     });
     expect(res.statusCode).toBe(400);
   });
@@ -533,7 +668,7 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: ctx.columnId },
     });
     const { id } = createRes.json();
@@ -541,18 +676,188 @@ describe("task routes", () => {
     const res = await ctx.app.inject({
       method: "PATCH",
       url: `/tasks/${id}`,
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: {},
     });
 
     expect(res.statusCode).toBe(400);
   });
 
+  it("allows a regular member to move a task between columns", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+    const { cookies } = await memberCookies(ctx);
+
+    const res = await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies,
+      payload: { columnId: ctx.otherColumnId },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().columnId).toBe(ctx.otherColumnId);
+  });
+
+  it("returns 404 when a regular non-member tries to move a task", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+
+    const res = await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies: await cookiesForRole(ctx, "regular"),
+      payload: { columnId: ctx.otherColumnId },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 403 when a regular member tries to change a field other than columnId", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+    const { cookies } = await memberCookies(ctx);
+
+    const res = await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies,
+      payload: { priority: "urgent" },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("returns 403 when a regular member's patch mixes columnId with another field", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+    const { cookies } = await memberCookies(ctx);
+
+    const res = await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies,
+      payload: { columnId: ctx.otherColumnId, priority: "urgent" },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("allows a moderator who is a member to change fields other than columnId", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+    const moderatorCookies = await cookiesForRole(ctx, "moderator");
+    const [moderator] = (await ctx.userRepository.list()).filter((user) => user.role === "moderator");
+    await ctx.memberRepository.addMember(ctx.workspace.id, moderator.id);
+
+    const res = await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies: moderatorCookies,
+      payload: { priority: "urgent" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().priority).toBe("urgent");
+  });
+
+  it("returns 404 when a moderator who isn't a member tries to patch a task", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+
+    const res = await ctx.app.inject({
+      method: "PATCH",
+      url: `/tasks/${id}`,
+      cookies: await cookiesForRole(ctx, "moderator"),
+      payload: { priority: "urgent" },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
   it("returns 404 when deleting a missing task", async () => {
     const res = await ctx.app.inject({
       method: "DELETE",
       url: "/tasks/missing",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 403 when a regular user tries to delete a task", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+
+    const res = await ctx.app.inject({
+      method: "DELETE",
+      url: `/tasks/${id}`,
+      cookies: await cookiesForRole(ctx, "regular"),
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("allows a moderator who is a member to delete a task", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+    const moderatorCookies = await cookiesForRole(ctx, "moderator");
+    const [moderator] = (await ctx.userRepository.list()).filter((user) => user.role === "moderator");
+    await ctx.memberRepository.addMember(ctx.workspace.id, moderator.id);
+
+    const res = await ctx.app.inject({
+      method: "DELETE",
+      url: `/tasks/${id}`,
+      cookies: moderatorCookies,
+    });
+    expect(res.statusCode).toBe(204);
+  });
+
+  it("returns 404 when a moderator who isn't a member tries to delete a task", async () => {
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/tasks",
+      cookies: await adminCookies(ctx),
+      payload: { title: "Write docs", columnId: ctx.columnId },
+    });
+    const { id } = createRes.json();
+
+    const res = await ctx.app.inject({
+      method: "DELETE",
+      url: `/tasks/${id}`,
+      cookies: await cookiesForRole(ctx, "moderator"),
     });
     expect(res.statusCode).toBe(404);
   });
@@ -570,7 +875,7 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: ctx.columnId },
     });
     const { id } = createRes.json();
@@ -588,7 +893,7 @@ describe("task routes", () => {
     const createRes = await ctx.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: authCookies(ctx.app),
+      cookies: await adminCookies(ctx),
       payload: { title: "Write docs", columnId: ctx.columnId },
     });
     const { id } = createRes.json();
@@ -615,10 +920,246 @@ describe("task routes", () => {
     const res = await failing.app.inject({
       method: "POST",
       url: "/tasks",
-      cookies: { token: failing.app.jwt.sign({ sub: "test-user" }) },
+      cookies: await adminCookies(failing),
       payload: { title: "Write docs", columnId: failing.columnId },
     });
 
     expect(res.statusCode).toBe(500);
+  });
+
+  describe("membership-based access control", () => {
+    it("hides the task list, a single task, and its board from a regular non-member", async () => {
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId },
+      });
+      const created = createRes.json();
+      const nonMemberCookies = await cookiesForRole(ctx, "regular");
+
+      const listRes = await ctx.app.inject({ method: "GET", url: "/tasks", cookies: nonMemberCookies });
+      expect(listRes.json()).toEqual([]);
+
+      const getRes = await ctx.app.inject({
+        method: "GET",
+        url: `/tasks/${created.id}`,
+        cookies: nonMemberCookies,
+      });
+      expect(getRes.statusCode).toBe(404);
+
+      const keyRes = await ctx.app.inject({
+        method: "GET",
+        url: `/tasks/key/${created.key}`,
+        cookies: nonMemberCookies,
+      });
+      expect(keyRes.statusCode).toBe(404);
+
+      const boardRes = await ctx.app.inject({
+        method: "GET",
+        url: `/tasks/${created.id}/board`,
+        cookies: nonMemberCookies,
+      });
+      expect(boardRes.statusCode).toBe(404);
+
+      const boardListRes = await ctx.app.inject({
+        method: "GET",
+        url: `/tasks?boardId=${ctx.board.id}`,
+        cookies: nonMemberCookies,
+      });
+      expect(boardListRes.statusCode).toBe(404);
+    });
+
+    it("shows tasks to a regular user once they're a member of the workspace", async () => {
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId },
+      });
+      const created = createRes.json();
+      const { cookies } = await memberCookies(ctx);
+
+      const listRes = await ctx.app.inject({ method: "GET", url: "/tasks", cookies });
+      expect(listRes.json()).toEqual([created]);
+
+      const getRes = await ctx.app.inject({ method: "GET", url: `/tasks/${created.id}`, cookies });
+      expect(getRes.statusCode).toBe(200);
+    });
+
+    it("hides tasks from a moderator who isn't a member", async () => {
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId },
+      });
+      const created = createRes.json();
+
+      const getRes = await ctx.app.inject({
+        method: "GET",
+        url: `/tasks/${created.id}`,
+        cookies: await cookiesForRole(ctx, "moderator"),
+      });
+      expect(getRes.statusCode).toBe(404);
+    });
+
+    it("shows tasks to a moderator once they're a member — only admin bypasses membership", async () => {
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId },
+      });
+      const created = createRes.json();
+      const moderatorCookies = await cookiesForRole(ctx, "moderator");
+      const [moderator] = (await ctx.userRepository.list()).filter((user) => user.role === "moderator");
+      await ctx.memberRepository.addMember(ctx.workspace.id, moderator.id);
+
+      const getRes = await ctx.app.inject({
+        method: "GET",
+        url: `/tasks/${created.id}`,
+        cookies: moderatorCookies,
+      });
+      expect(getRes.statusCode).toBe(200);
+    });
+
+    it("rejects creating a task in a workspace the regular caller isn't a member of", async () => {
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await cookiesForRole(ctx, "regular"),
+        payload: { title: "Write docs", columnId: ctx.columnId },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it("allows creating a task once the regular caller is a member", async () => {
+      const { cookies } = await memberCookies(ctx);
+
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies,
+        payload: { title: "Write docs", columnId: ctx.columnId },
+      });
+      expect(res.statusCode).toBe(201);
+    });
+
+    it("hides a parent task's epicId/parentTaskId filters, and its subtasks endpoint, from a non-member", async () => {
+      const epic = await ctx.taskRepository.create({
+        title: "Epic",
+        workspaceId: ctx.board.workspaceId,
+        key: "TP-E1",
+        isEpic: true,
+      });
+      const parentRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Parent task", columnId: ctx.columnId },
+      });
+      const parent = parentRes.json();
+      const nonMemberCookies = await cookiesForRole(ctx, "regular");
+
+      const epicFilterRes = await ctx.app.inject({
+        method: "GET",
+        url: `/tasks?epicId=${epic.id}`,
+        cookies: nonMemberCookies,
+      });
+      expect(epicFilterRes.statusCode).toBe(404);
+
+      const parentFilterRes = await ctx.app.inject({
+        method: "GET",
+        url: `/tasks?parentTaskId=${parent.id}`,
+        cookies: nonMemberCookies,
+      });
+      expect(parentFilterRes.statusCode).toBe(404);
+
+      const subtaskRes = await ctx.app.inject({
+        method: "POST",
+        url: `/tasks/${parent.id}/subtasks`,
+        cookies: nonMemberCookies,
+        payload: { title: "Subtask" },
+      });
+      expect(subtaskRes.statusCode).toBe(404);
+    });
+  });
+
+  describe("task-assignment side effects", () => {
+    it("grants the assignee workspace membership and creates a task_assigned notification on create", async () => {
+      const assigneeId = "30000000-0000-0000-0000-000000000003";
+
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId, assigneeId },
+      });
+      const created = createRes.json();
+
+      expect(await ctx.memberRepository.isMember(ctx.workspace.id, assigneeId)).toBe(true);
+      const notifications = await ctx.notificationRepository.listUnreadForUser(assigneeId);
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0]).toMatchObject({ type: "task_assigned", taskId: created.id });
+    });
+
+    it("grants the assignee workspace membership and creates a notification when reassigned via PATCH", async () => {
+      const assigneeId = "40000000-0000-0000-0000-000000000004";
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId },
+      });
+      const { id } = createRes.json();
+
+      await ctx.app.inject({
+        method: "PATCH",
+        url: `/tasks/${id}`,
+        cookies: await adminCookies(ctx),
+        payload: { assigneeId },
+      });
+
+      expect(await ctx.memberRepository.isMember(ctx.workspace.id, assigneeId)).toBe(true);
+      const notifications = await ctx.notificationRepository.listUnreadForUser(assigneeId);
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0]).toMatchObject({ type: "task_assigned", taskId: id });
+    });
+
+    it("does not self-notify when the caller assigns a task to themselves", async () => {
+      const admin = await adminCookies(ctx);
+      const [adminUser] = (await ctx.userRepository.list()).filter((user) => user.role === "admin");
+
+      await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: admin,
+        payload: { title: "Write docs", columnId: ctx.columnId, assigneeId: adminUser.id },
+      });
+
+      const notifications = await ctx.notificationRepository.listUnreadForUser(adminUser.id);
+      expect(notifications).toHaveLength(0);
+    });
+
+    it("grants the assignee membership when created via a subtask", async () => {
+      const assigneeId = "50000000-0000-0000-0000-000000000005";
+      const parentRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Parent task", columnId: ctx.columnId },
+      });
+      const parent = parentRes.json();
+
+      await ctx.app.inject({
+        method: "POST",
+        url: `/tasks/${parent.id}/subtasks`,
+        cookies: await adminCookies(ctx),
+        payload: { title: "Subtask", assigneeId },
+      });
+
+      expect(await ctx.memberRepository.isMember(ctx.workspace.id, assigneeId)).toBe(true);
+    });
   });
 });

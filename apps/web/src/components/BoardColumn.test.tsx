@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BoardColumn as BoardColumnType, Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useCurrentUser } from "../hooks/useAuth";
 import { useTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
 import { useCreateGithubIssue, usePrStatus } from "../hooks/useGithubIntegration";
@@ -18,6 +19,10 @@ vi.mock("../hooks/useUsers", () => ({
 vi.mock("../hooks/useGithubIntegration", () => ({
   useCreateGithubIssue: vi.fn(),
   usePrStatus: vi.fn(),
+}));
+
+vi.mock("../hooks/useAuth", () => ({
+  useCurrentUser: vi.fn(),
 }));
 
 const todoColumn: BoardColumnType = { id: "col-1", boardId: "board-1", label: "Todo", position: 0, createdAt: "" };
@@ -47,6 +52,9 @@ describe("BoardColumn", () => {
       isPending: false,
     } as ReturnType<typeof useCreateGithubIssue>);
     vi.mocked(usePrStatus).mockReturnValue({ data: undefined } as ReturnType<typeof usePrStatus>);
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u1", name: "Admin", email: "admin@example.com", role: "admin" },
+    } as ReturnType<typeof useCurrentUser>);
   });
 
   it("renders the column label and task count", () => {
@@ -68,6 +76,18 @@ describe("BoardColumn", () => {
     );
 
     expect(screen.getByTitle("Alice")).toBeInTheDocument();
+  });
+
+  it("resolves and renders the assignee's avatar image via useUsers", () => {
+    vi.mocked(useUsers).mockReturnValue({
+      data: [{ id: "u1", name: "Alice", email: "alice@example.com", avatarUrl: "/uploads/abc.png" }],
+    } as ReturnType<typeof useUsers>);
+
+    render(
+      <BoardColumn column={todoColumn} tasks={[{ ...baseTask, assigneeId: "u1" }]} onOpenTask={onOpenTask} />,
+    );
+
+    expect(screen.getByRole("img", { name: "Alice" })).toHaveAttribute("src", "/uploads/abc.png");
   });
 
   it("calls onOpenTask with the task key when a card is opened", async () => {

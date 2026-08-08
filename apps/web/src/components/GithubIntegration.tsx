@@ -1,5 +1,7 @@
 import type { Task } from "@teampulse/shared";
+import { useCurrentUser } from "../hooks/useAuth";
 import { useCreateGithubIssue, usePrStatus } from "../hooks/useGithubIntegration";
+import { canManage } from "../lib/roles";
 
 const PR_STATUS_CLASSES: Record<string, string> = {
   open: "bg-primary text-white",
@@ -8,10 +10,14 @@ const PR_STATUS_CLASSES: Record<string, string> = {
 };
 
 function GithubIntegration({ task }: { task: Task }) {
+  const { data: currentUser } = useCurrentUser();
   const createIssue = useCreateGithubIssue();
   const prStatusQuery = usePrStatus(task.id, Boolean(task.githubIssueNumber));
 
   if (!task.githubIssueNumber) {
+    if (!canManage(currentUser)) {
+      return null;
+    }
     return (
       <button
         type="button"

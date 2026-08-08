@@ -1,5 +1,7 @@
 import type { Board } from "@teampulse/shared";
+import { useCurrentUser } from "../hooks/useAuth";
 import { useSprintByBoard, useSprints, useUpdateSprintStatus } from "../hooks/useSprints";
+import { canManage } from "../lib/roles";
 
 interface SprintHeaderProps {
   board: Board;
@@ -18,6 +20,7 @@ function formatDate(isoDate: string): string {
 // API already rejects that); just the sprint's code/date range and
 // Start/Finish lifecycle buttons.
 function SprintHeader({ board }: SprintHeaderProps) {
+  const { data: currentUser } = useCurrentUser();
   const sprintQuery = useSprintByBoard(board.id);
   const sprint = sprintQuery.data;
   const workspaceSprintsQuery = useSprints(sprint?.workspaceId);
@@ -40,7 +43,7 @@ function SprintHeader({ board }: SprintHeaderProps) {
       {sprint.status === "completed" && (
         <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">Completed</span>
       )}
-      {sprint.status === "planned" && (
+      {sprint.status === "planned" && canManage(currentUser) && (
         <button
           type="button"
           className="ml-auto rounded bg-primary px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-dark disabled:opacity-60"
@@ -51,7 +54,7 @@ function SprintHeader({ board }: SprintHeaderProps) {
           Start Sprint
         </button>
       )}
-      {sprint.status === "active" && (
+      {sprint.status === "active" && canManage(currentUser) && (
         <button
           type="button"
           className="ml-auto rounded bg-primary px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-dark disabled:opacity-60"

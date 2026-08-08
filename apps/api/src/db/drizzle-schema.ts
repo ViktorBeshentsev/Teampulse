@@ -10,6 +10,9 @@ export const usersTable = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull(),
   passwordHash: text("password_hash"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  avatarUrl: text("avatar_url"),
+  role: text("role").notNull(),
 });
 
 export const workspacesTable = pgTable("workspaces", {
@@ -110,5 +113,42 @@ export const noteEventsTable = pgTable("note_events", {
   noteId: uuid("note_id"),
   eventType: text("event_type").notNull(),
   payload: jsonb("payload").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+
+export const workspaceMembersTable = pgTable("workspace_members", {
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspacesTable.id),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => usersTable.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+
+export const workspaceInvitationsTable = pgTable("workspace_invitations", {
+  id: uuid("id").primaryKey(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspacesTable.id),
+  invitedUserId: uuid("invited_user_id")
+    .notNull()
+    .references(() => usersTable.id),
+  invitedByUserId: uuid("invited_by_user_id").references(() => usersTable.id),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+  promptedAt: timestamp("prompted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+
+export const notificationsTable = pgTable("notifications", {
+  id: uuid("id").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => usersTable.id),
+  type: text("type").notNull(),
+  invitationId: uuid("invitation_id").references(() => workspaceInvitationsTable.id),
+  taskId: uuid("task_id").references(() => tasksTable.id),
+  readAt: timestamp("read_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 });

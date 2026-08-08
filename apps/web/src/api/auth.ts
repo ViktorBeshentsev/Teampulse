@@ -1,4 +1,4 @@
-import type { LoginInput, RegisterInput, User } from "@teampulse/shared";
+import type { LoginInput, RegisterInput, UpdateProfileInput, User } from "@teampulse/shared";
 
 async function parseResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -39,4 +39,13 @@ export function getCurrentUser(): Promise<User | null> {
     }
     return parseResponse<User>(res);
   });
+}
+
+export function updateProfile(input: UpdateProfileInput): Promise<User> {
+  return fetch("/auth/me", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  }).then((res) => parseResponse<User>(res));
 }

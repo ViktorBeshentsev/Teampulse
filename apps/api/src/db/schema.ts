@@ -10,6 +10,9 @@ export const SCHEMA_SQL = `
   );
 
   ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'regular';
 
   CREATE TABLE IF NOT EXISTS tasks (
     id UUID PRIMARY KEY,
@@ -160,6 +163,73 @@ export const SCHEMA_SQL = `
   -- sprints in the same workspace impossible at the DB level, closing the
   -- check-then-act race the PATCH /sprints/:id route's own pre-check can't.
   CREATE UNIQUE INDEX IF NOT EXISTS sprints_one_active_per_workspace_idx ON sprints (workspace_id) WHERE status = 'active';
+
+  -- Workspace access control: a workspace is only visible to admin/moderator
+  -- (who bypass membership entirely, see canAccessWorkspace in
+  -- apps/api/src/auth/workspace-access.ts) or a regular user listed here.
+  CREATE TABLE IF NOT EXISTS workspace_members (
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (workspace_id, user_id)
+  );
+
+  -- accepted_at/dismissed_at/prompted_at are independent nullable timestamps,
+  -- not a status enum — see grandfatherWorkspaceMembersIfNeeded's comment and
+  -- .claude/docs/api.md for the full accept/defer/dismiss state machine.
+  CREATE TABLE IF NOT EXISTS workspace_invitations (
+    id UUID PRIMARY KEY,
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    invited_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    invited_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    accepted_at TIMESTAMPTZ,
+    dismissed_at TIMESTAMPTZ,
+    prompted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE INDEX IF NOT EXISTS workspace_invitations_invited_user_id_idx ON workspace_invitations (invited_user_id);
+  -- One "live" (undecided) invitation per (workspace, user) at a time — same
+  -- partial-unique-index idiom as sprints_one_active_per_workspace_idx above.
+  CREATE UNIQUE INDEX IF NOT EXISTS workspace_invitations_live_idx
+    ON workspace_invitations (workspace_id, invited_user_id) WHERE accepted_at IS NULL AND dismissed_at IS NULL;
+
+  -- Nullable FK columns (not a jsonb payload) per notification type, so a
+  -- notification's display data (workspace name, task title, ...) is always
+  -- looked up live rather than a snapshot going stale after a rename.
+  CREATE TABLE IF NOT EXISTS notifications (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    invitation_id UUID REFERENCES workspace_invitations(id) ON DELETE CASCADE,
+    task_id UUID REFERENCES tasks(id) ON DELETE CASCADE,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  CREATE INDEX IF NOT EXISTS notifications_user_id_idx ON notifications (user_id);
+
+  -- A generic marker table for one-off migrations that must run exactly once,
+  -- ever — unlike seedDefaultWorkspaceIfMissing/promoteEarliestUserToAdminIfNoneExists
+  -- below, which are perpetual self-healing invariants safe to re-check every
+  -- startup, grandfatherWorkspaceMembersIfNeeded must NOT re-fire just because
+  -- workspace_members happens to be empty again (e.g. after a dev-seed
+  -- TRUNCATE ... CASCADE users), so its completion is tracked here instead.
+  CREATE TABLE IF NOT EXISTS schema_backfills (
+    name TEXT PRIMARY KEY,
+    completed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+`;
+
+// A CHECK constraint can't use "ADD CONSTRAINT IF NOT EXISTS" in Postgres, so
+// this mirrors the tasks_workspace_id_fkey pattern above: drop then
+// unconditionally re-add, safe to run every startup.
+const NOTIFICATIONS_TYPE_SHAPE_CHECK_SQL = `
+  ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_shape_check;
+  ALTER TABLE notifications ADD CONSTRAINT notifications_type_shape_check CHECK (
+    (type = 'workspace_invitation' AND invitation_id IS NOT NULL AND task_id IS NULL) OR
+    (type = 'task_assigned' AND task_id IS NOT NULL AND invitation_id IS NULL)
+  );
 `;
 
 const DEFAULT_WORKSPACE_KEY = "DEF";
@@ -170,9 +240,55 @@ const DEFAULT_COLUMN_LABELS = ["Todo", "In Progress", "Review", "Done"];
 
 export async function runMigrations(pool: pg.Pool): Promise<void> {
   await pool.query(SCHEMA_SQL);
+  await pool.query(NOTIFICATIONS_TYPE_SHAPE_CHECK_SQL);
   await seedDefaultWorkspaceIfMissing(pool);
   await backfillTaskColumnsIfNeeded(pool);
   await removeEmptyKanbanBoards(pool);
+  await promoteEarliestUserToAdminIfNoneExists(pool);
+  await grandfatherWorkspaceMembersIfNeeded(pool);
+}
+
+const GRANDFATHER_WORKSPACE_MEMBERS_BACKFILL = "grandfather_workspace_members";
+
+// One-time-ever backfill so nobody using the app before workspace-level
+// access control shipped loses access to a workspace they already use —
+// every user that already exists becomes a member of every workspace that
+// already exists. Gated on schema_backfills, NOT on "is workspace_members
+// currently empty": that table can legitimately empty out again later (e.g.
+// db/seed.ts's TRUNCATE ... CASCADE users wipes it via cascade), which would
+// wrongly re-trigger a full re-backfill — including for users/workspaces
+// created long after rollout, defeating the point of invitations going
+// forward. See .claude/docs/api.md for the full reasoning.
+async function grandfatherWorkspaceMembersIfNeeded(pool: pg.Pool): Promise<void> {
+  const { rows } = await pool.query("SELECT 1 FROM schema_backfills WHERE name = $1", [
+    GRANDFATHER_WORKSPACE_MEMBERS_BACKFILL,
+  ]);
+  if (rows.length > 0) {
+    return;
+  }
+  await pool.query(`
+    INSERT INTO workspace_members (workspace_id, user_id)
+    SELECT w.id, u.id FROM workspaces w CROSS JOIN users u
+    ON CONFLICT DO NOTHING
+  `);
+  await pool.query("INSERT INTO schema_backfills (name) VALUES ($1) ON CONFLICT DO NOTHING", [
+    GRANDFATHER_WORKSPACE_MEMBERS_BACKFILL,
+  ]);
+}
+
+// Ensures the system always has at least one admin. New registrations get
+// their role assigned in UserRepository.create() (the first-ever user
+// becomes admin there); this runs on every startup as a safety net —
+// backfilling a pre-existing DB from before the `role` column existed (every
+// row defaulted to 'regular'), and self-healing if the system is ever left
+// with zero admins (e.g. the only admin demoted themselves). The NOT EXISTS
+// guard is a no-op as soon as any admin exists, so it never double-promotes.
+async function promoteEarliestUserToAdminIfNoneExists(pool: pg.Pool): Promise<void> {
+  await pool.query(`
+    UPDATE users SET role = 'admin'
+    WHERE id = (SELECT id FROM users ORDER BY created_at ASC LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')
+  `);
 }
 
 async function seedDefaultWorkspaceIfMissing(pool: pg.Pool): Promise<void> {

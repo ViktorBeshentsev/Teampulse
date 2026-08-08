@@ -251,6 +251,24 @@ describe("InMemoryTaskRepository", () => {
     expect(result).toHaveLength(2);
   });
 
+  it("filters by workspaceIds (a regular user's accessible-workspace scoping)", async () => {
+    const repo = new InMemoryTaskRepository();
+    const inWorkspace = await repo.create({
+      title: "In workspace task",
+      columnId: COLUMN_ID,
+      workspaceId: WORKSPACE_ID,
+      key: nextKey(),
+    });
+    await repo.create({
+      title: "Other workspace task",
+      columnId: OTHER_COLUMN_ID,
+      workspaceId: OTHER_WORKSPACE_ID,
+      key: nextKey(),
+    });
+
+    expect(await repo.list({ workspaceIds: [WORKSPACE_ID] })).toEqual([inWorkspace]);
+  });
+
   it("filters by priority", async () => {
     const repo = new InMemoryTaskRepository();
     const low = await repo.create({

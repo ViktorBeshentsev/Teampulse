@@ -30,7 +30,7 @@ pnpm install
 pnpm dev
 ```
 
-This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health`, `/tasks`, `/users`, `/notes`, `/auth`, `/workspaces`, `/boards`, `/board-columns`, and `/uploads` to the API, so the app just fetches same-origin paths. Visiting the app redirects you to `/login`; use "Register" to create an account (password ≥ 8 characters), or log in with a seeded demo account after running the seed script below.
+This starts `apps/web` (http://localhost:5173) and `apps/api` (http://localhost:3001) together. The web dev server proxies `/health`, `/tasks`, `/users`, `/notes`, `/auth`, `/workspaces`, `/boards`, `/board-columns`, `/sprints`, `/invitations`, `/notifications`, and `/uploads` to the API, so the app just fetches same-origin paths. Visiting the app redirects you to `/login`; use "Register" to create an account (password ≥ 8 characters), or log in with a seeded demo account after running the seed script below.
 
 To populate the database with demo data (5 users, ~30 tasks with varied statuses/priorities/assignees, and matching `task_events`):
 

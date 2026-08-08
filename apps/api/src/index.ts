@@ -12,20 +12,26 @@ import { loadGithubConfig, RestGithubClient } from "./github/client.js";
 import { PostgresBoardColumnRepository } from "./repositories/postgres-board-column-repository.js";
 import { PostgresBoardRepository } from "./repositories/postgres-board-repository.js";
 import { PostgresNoteRepository } from "./repositories/postgres-note-repository.js";
+import { PostgresNotificationRepository } from "./repositories/postgres-notification-repository.js";
 import { PostgresSprintRepository } from "./repositories/postgres-sprint-repository.js";
 import { PostgresTaskRepository } from "./repositories/postgres-task-repository.js";
 import { PostgresUserRepository } from "./repositories/postgres-user-repository.js";
+import { PostgresWorkspaceInvitationRepository } from "./repositories/postgres-workspace-invitation-repository.js";
+import { PostgresWorkspaceMemberRepository } from "./repositories/postgres-workspace-member-repository.js";
 import { PostgresWorkspaceRepository } from "./repositories/postgres-workspace-repository.js";
 import { authRoutes } from "./routes/auth.js";
 import { boardColumnRoutes } from "./routes/board-columns.js";
 import { boardRoutes } from "./routes/boards.js";
 import { epicRoutes } from "./routes/epics.js";
 import { githubRoutes } from "./routes/github.js";
+import { invitationRoutes } from "./routes/invitations.js";
 import { noteRoutes } from "./routes/notes.js";
+import { notificationRoutes } from "./routes/notifications.js";
 import { sprintRoutes } from "./routes/sprints.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { uploadRoutes } from "./routes/uploads.js";
 import { userRoutes } from "./routes/users.js";
+import { workspaceMemberRoutes } from "./routes/workspace-members.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
 import { loadUploadConfig, MAX_UPLOAD_SIZE_BYTES } from "./uploads/config.js";
 
@@ -41,6 +47,9 @@ const workspaceRepository = new PostgresWorkspaceRepository(pool);
 const boardRepository = new PostgresBoardRepository(pool);
 const boardColumnRepository = new PostgresBoardColumnRepository(pool);
 const sprintRepository = new PostgresSprintRepository(pool);
+const memberRepository = new PostgresWorkspaceMemberRepository(pool);
+const invitationRepository = new PostgresWorkspaceInvitationRepository(pool);
+const notificationRepository = new PostgresNotificationRepository(pool);
 const github = new RestGithubClient(loadGithubConfig());
 
 await app.register(cookie);
@@ -66,10 +75,13 @@ await taskRoutes(app, {
   boardRepository,
   workspaceRepository,
   sprintRepository,
+  userRepository,
+  memberRepository,
+  notificationRepository,
 });
 await userRoutes(app, userRepository);
-await githubRoutes(app, taskRepository, github);
-await noteRoutes(app, noteRepository);
+await githubRoutes(app, taskRepository, github, userRepository, memberRepository);
+await noteRoutes(app, noteRepository, taskRepository, userRepository, memberRepository);
 await authRoutes(app, userRepository);
 await workspaceRoutes(
   app,
@@ -78,11 +90,22 @@ await workspaceRoutes(
   boardRepository,
   boardColumnRepository,
   sprintRepository,
+  userRepository,
+  memberRepository,
 );
-await boardRoutes(app, boardRepository, boardColumnRepository);
-await boardColumnRoutes(app, boardColumnRepository, taskRepository);
-await epicRoutes(app, taskRepository, workspaceRepository);
-await sprintRoutes(app, { sprintRepository, boardRepository, boardColumnRepository });
+await boardRoutes(app, boardRepository, boardColumnRepository, userRepository, memberRepository);
+await boardColumnRoutes(app, boardColumnRepository, taskRepository, userRepository, boardRepository, memberRepository);
+await epicRoutes(app, taskRepository, workspaceRepository, userRepository, memberRepository);
+await sprintRoutes(app, {
+  sprintRepository,
+  boardRepository,
+  boardColumnRepository,
+  userRepository,
+  memberRepository,
+});
+await invitationRoutes(app, invitationRepository, workspaceRepository, userRepository, memberRepository, notificationRepository);
+await notificationRoutes(app, notificationRepository, invitationRepository, workspaceRepository, userRepository, taskRepository);
+await workspaceMemberRoutes(app, workspaceRepository, userRepository, memberRepository);
 await uploadRoutes(app, uploadConfig);
 
 app.listen({ port: 3001, host: "0.0.0.0" }, (err, address) => {

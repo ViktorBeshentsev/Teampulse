@@ -2,11 +2,13 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Pencil } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import { useCurrentUser } from "../hooks/useAuth";
 import { useResolvedWorkspace } from "../hooks/useResolvedWorkspace";
 import { useEpics } from "../hooks/useEpics";
 import { useBoards, useCreateBoard } from "../hooks/useBoards";
 import { useGenerateNextSprintPeriod, useSprints } from "../hooks/useSprints";
 import { useUpdateWorkspace } from "../hooks/useWorkspaces";
+import { canManage } from "../lib/roles";
 import { currentQuarterLabel, groupByQuarter } from "../lib/sprintGrouping";
 import MarkdownEditor from "../components/MarkdownEditor";
 
@@ -18,6 +20,7 @@ import MarkdownEditor from "../components/MarkdownEditor";
 function WorkspaceOverviewPage() {
   const { workspaceKey } = useParams<{ workspaceKey: string }>();
   const navigate = useNavigate();
+  const { data: currentUser } = useCurrentUser();
   const { workspace, isLoading, isError } = useResolvedWorkspace(workspaceKey);
   const epicsQuery = useEpics(workspace?.id);
   const boardsQuery = useBoards(workspace?.id);
@@ -110,23 +113,27 @@ function WorkspaceOverviewPage() {
             <div className="prose prose-sm max-w-none text-sm text-slate-700">
               <ReactMarkdown>{workspace.description}</ReactMarkdown>
             </div>
-            <button
-              type="button"
-              aria-label="Edit description"
-              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              onClick={startEditingDescription}
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
+            {canManage(currentUser) && (
+              <button
+                type="button"
+                aria-label="Edit description"
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                onClick={startEditingDescription}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         ) : (
-          <button
-            type="button"
-            className="text-sm text-slate-400 hover:text-primary"
-            onClick={startEditingDescription}
-          >
-            + Add description
-          </button>
+          canManage(currentUser) && (
+            <button
+              type="button"
+              className="text-sm text-slate-400 hover:text-primary"
+              onClick={startEditingDescription}
+            >
+              + Add description
+            </button>
+          )
         )}
       </div>
 
@@ -152,41 +159,45 @@ function WorkspaceOverviewPage() {
             <span className="text-xs text-slate-500">View the flat issue list</span>
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={() => createBoard.mutate({ name: "Backlog", type: "backlog" })}
-            disabled={createBoard.isPending}
-            className="flex flex-col gap-1 rounded-lg border border-dashed border-slate-300 bg-white p-4 text-left text-slate-500 hover:border-primary disabled:opacity-60"
-          >
-            <span className="text-sm font-semibold">
-              {createBoard.isPending ? "Creating…" : "+ Create backlog board"}
-            </span>
-          </button>
+          canManage(currentUser) && (
+            <button
+              type="button"
+              onClick={() => createBoard.mutate({ name: "Backlog", type: "backlog" })}
+              disabled={createBoard.isPending}
+              className="flex flex-col gap-1 rounded-lg border border-dashed border-slate-300 bg-white p-4 text-left text-slate-500 hover:border-primary disabled:opacity-60"
+            >
+              <span className="text-sm font-semibold">
+                {createBoard.isPending ? "Creating…" : "+ Create backlog board"}
+              </span>
+            </button>
+          )
         )}
       </div>
 
       <div className="border-t border-slate-200 pt-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-ink">Sprints</h2>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
-              onClick={() => generateNextSprintPeriod.mutate({ unit: "quarter" })}
-              disabled={generateNextSprintPeriod.isPending}
-            >
-              + Add quarter
-            </button>
-            <button
-              type="button"
-              className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
-              onClick={() => generateNextSprintPeriod.mutate({ unit: "year" })}
-              disabled={generateNextSprintPeriod.isPending || !canAddYear}
-              title={canAddYear ? undefined : "Finish generating this year's quarters (through Q4) first"}
-            >
-              + Add year
-            </button>
-          </div>
+          {canManage(currentUser) && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+                onClick={() => generateNextSprintPeriod.mutate({ unit: "quarter" })}
+                disabled={generateNextSprintPeriod.isPending}
+              >
+                + Add quarter
+              </button>
+              <button
+                type="button"
+                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+                onClick={() => generateNextSprintPeriod.mutate({ unit: "year" })}
+                disabled={generateNextSprintPeriod.isPending || !canAddYear}
+                title={canAddYear ? undefined : "Finish generating this year's quarters (through Q4) first"}
+              >
+                + Add year
+              </button>
+            </div>
+          )}
         </div>
 
         {sprintsQuery.isLoading && <p className="text-sm text-slate-500">Loading…</p>}

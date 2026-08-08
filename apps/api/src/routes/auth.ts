@@ -1,9 +1,9 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { ZodError } from "zod";
-import { loginSchema, registerSchema } from "@teampulse/shared";
+import { loginSchema, registerSchema, updateProfileSchema } from "@teampulse/shared";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { requireAuth } from "../auth/require-auth.js";
-import { DuplicateEmailError } from "../repositories/user-repository.js";
+import { DuplicateEmailError, toPublicUser } from "../repositories/user-repository.js";
 import type { UserRepository } from "../repositories/user-repository.js";
 
 const COOKIE_NAME = "token";
@@ -34,7 +34,7 @@ export async function authRoutes(app: FastifyInstance, repository: UserRepositor
         return reply.status(401).send({ error: "Invalid email or password" });
       }
       setAuthCookie(app, reply, user.id);
-      return reply.status(200).send({ id: user.id, name: user.name, email: user.email });
+      return reply.status(200).send(toPublicUser(user));
     } catch (error) {
       return handleZodError(error, reply);
     }
@@ -51,6 +51,22 @@ export async function authRoutes(app: FastifyInstance, repository: UserRepositor
       return reply.status(401).send({ error: "Unauthorized" });
     }
     return reply.status(200).send(user);
+  });
+
+  // Always updates the *authenticated caller's* own record — request.user.id
+  // is derived from the verified JWT, never a body/param-supplied target,
+  // same rule notes.ts's authorId follows.
+  app.patch("/auth/me", { preHandler: requireAuth }, async (request, reply) => {
+    try {
+      const input = updateProfileSchema.parse(request.body);
+      const user = await repository.update(request.user.id, input);
+      if (!user) {
+        return reply.status(401).send({ error: "Unauthorized" });
+      }
+      return reply.status(200).send(user);
+    } catch (error) {
+      return handleZodError(error, reply);
+    }
   });
 }
 

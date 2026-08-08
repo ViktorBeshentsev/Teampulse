@@ -117,10 +117,23 @@ export interface Task {
   updatedAt: string;
 }
 
+// "admin" has full rights plus the exclusive ability to grant roles to other
+// users. "moderator" has full rights except creating/deleting workspaces and
+// granting roles. "regular" (the default for every registration after the
+// first) may only create tasks/subtasks, comment, and move a task between
+// columns/backlog — see requireRole (apps/api/src/auth/require-role.ts) and
+// the regular-user field restriction in PATCH /tasks/:id.
+export const USER_ROLES = ["admin", "moderator", "regular"] as const;
+
+export type UserRole = (typeof USER_ROLES)[number];
+
 export interface User {
   id: string;
   name: string;
   email: string;
+  createdAt: string;
+  avatarUrl?: string;
+  role: UserRole;
 }
 
 // A composite, read-only view — never sent as input, only returned by
@@ -143,3 +156,35 @@ export interface Note {
   createdAt: string;
   updatedAt: string;
 }
+
+// A user's unread notifications — returned only by GET /notifications, never
+// sent as input. Discriminated on `type` rather than one flat
+// optional-everything shape, so each variant's display data is always
+// present together (never partially). `promptedAt` (invitation only) is
+// `null` until the first-visit "you were invited" modal has been shown for
+// it once — see apps/web's InvitationPromptGate and
+// .claude/docs/api.md's Authorization section for the full accept/defer/
+// dismiss state machine.
+export interface WorkspaceInvitationNotification {
+  id: string;
+  type: "workspace_invitation";
+  createdAt: string;
+  readAt?: string;
+  invitationId: string;
+  workspaceId: string;
+  workspaceName: string;
+  invitedByName?: string;
+  promptedAt: string | null;
+}
+
+export interface TaskAssignedNotification {
+  id: string;
+  type: "task_assigned";
+  createdAt: string;
+  readAt?: string;
+  taskId: string;
+  taskKey: string;
+  taskTitle: string;
+}
+
+export type Notification = WorkspaceInvitationNotification | TaskAssignedNotification;

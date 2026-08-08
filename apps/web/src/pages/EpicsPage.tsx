@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useCurrentUser } from "../hooks/useAuth";
 import { useResolvedWorkspace } from "../hooks/useResolvedWorkspace";
 import { useEpics } from "../hooks/useEpics";
+import { canManage } from "../lib/roles";
 import CreateEpicModal from "../components/CreateEpicModal";
 
 // A flat, "backlog board"-styled list of a workspace's Epics — reusing
@@ -11,6 +13,7 @@ import CreateEpicModal from "../components/CreateEpicModal";
 function EpicsPage() {
   const { workspaceKey } = useParams<{ workspaceKey: string }>();
   const navigate = useNavigate();
+  const { data: currentUser } = useCurrentUser();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const { workspace, isLoading, isError } = useResolvedWorkspace(workspaceKey);
   const epicsQuery = useEpics(workspace?.id);
@@ -34,13 +37,15 @@ function EpicsPage() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold text-ink">Epics</h1>
-        <button
-          type="button"
-          className="rounded bg-primary px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-dark"
-          onClick={() => setIsModalOpen(true)}
-        >
-          + New epic
-        </button>
+        {canManage(currentUser) && (
+          <button
+            type="button"
+            className="rounded bg-primary px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-dark"
+            onClick={() => setIsModalOpen(true)}
+          >
+            + New epic
+          </button>
+        )}
       </div>
 
       {epicsQuery.isLoading && <p className="text-sm text-slate-500">Loading…</p>}

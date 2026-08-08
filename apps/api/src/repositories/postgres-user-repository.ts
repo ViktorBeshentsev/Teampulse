@@ -1,7 +1,7 @@
 import type pg from "pg";
-import { eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { User } from "@teampulse/shared";
+import type { User, UserRole } from "@teampulse/shared";
 import { usersTable } from "../db/drizzle-schema.js";
 import type { AuthUser, UserRepository } from "./user-repository.js";
 import { DuplicateEmailError } from "./user-repository.js";
@@ -9,11 +9,18 @@ import { DuplicateEmailError } from "./user-repository.js";
 type UserRow = typeof usersTable.$inferSelect;
 
 function mapRow(row: UserRow): User {
-  return { id: row.id, name: row.name, email: row.email };
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    createdAt: row.createdAt.toISOString(),
+    avatarUrl: row.avatarUrl ?? undefined,
+    role: row.role as UserRole,
+  };
 }
 
 function mapAuthRow(row: UserRow): AuthUser {
-  return { id: row.id, name: row.name, email: row.email, passwordHash: row.passwordHash };
+  return { ...mapRow(row), passwordHash: row.passwordHash };
 }
 
 // Postgres unique-violation error code, raised on the `users.email` UNIQUE
@@ -44,6 +51,11 @@ export class PostgresUserRepository implements UserRepository {
 
   async create(input: { name: string; email: string; passwordHash: string }): Promise<User> {
     try {
+      // The very first user ever registered becomes admin, so there's
+      // always someone able to grant roles to everyone who registers after
+      // them.
+      const [{ value: existingCount }] = await this.db.select({ value: count() }).from(usersTable);
+      const role: UserRole = existingCount === 0 ? "admin" : "regular";
       const [row] = await this.db
         .insert(usersTable)
         .values({
@@ -51,6 +63,8 @@ export class PostgresUserRepository implements UserRepository {
           name: input.name,
           email: input.email,
           passwordHash: input.passwordHash,
+          createdAt: new Date(),
+          role,
         })
         .returning();
       return mapRow(row);
@@ -60,6 +74,20 @@ export class PostgresUserRepository implements UserRepository {
       }
       throw error;
     }
+  }
+
+  async update(id: string, input: { avatarUrl: string | null }): Promise<User | undefined> {
+    const [row] = await this.db
+      .update(usersTable)
+      .set({ avatarUrl: input.avatarUrl })
+      .where(eq(usersTable.id, id))
+      .returning();
+    return row ? mapRow(row) : undefined;
+  }
+
+  async setRole(id: string, role: UserRole): Promise<User | undefined> {
+    const [row] = await this.db.update(usersTable).set({ role }).where(eq(usersTable.id, id)).returning();
+    return row ? mapRow(row) : undefined;
   }
 }
 

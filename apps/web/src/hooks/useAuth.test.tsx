@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api/auth";
-import { useCurrentUser, useLogin, useLogout, useRegister } from "./useAuth";
+import { useCurrentUser, useLogin, useLogout, useRegister, useUpdateProfile } from "./useAuth";
 
 vi.mock("../api/auth");
 
@@ -35,7 +35,7 @@ describe("useCurrentUser", () => {
   });
 
   it("resolves to the user when authenticated", async () => {
-    const user = { id: "1", name: "Ada", email: "ada@example.com" };
+    const user = { id: "1", name: "Ada", email: "ada@example.com", createdAt: "", role: "regular" as const };
     vi.mocked(api.getCurrentUser).mockResolvedValue(user);
 
     const { Wrapper } = createWrapper();
@@ -47,7 +47,7 @@ describe("useCurrentUser", () => {
 
 describe("useLogin", () => {
   it("writes the returned user into the ['auth','me'] cache on success", async () => {
-    const user = { id: "1", name: "Ada", email: "ada@example.com" };
+    const user = { id: "1", name: "Ada", email: "ada@example.com", createdAt: "", role: "regular" as const };
     vi.mocked(api.login).mockResolvedValue(user);
 
     const { Wrapper, queryClient } = createWrapper();
@@ -64,7 +64,7 @@ describe("useLogin", () => {
 
 describe("useRegister", () => {
   it("writes the returned user into the ['auth','me'] cache on success", async () => {
-    const user = { id: "1", name: "Ada", email: "ada@example.com" };
+    const user = { id: "1", name: "Ada", email: "ada@example.com", createdAt: "", role: "regular" as const };
     vi.mocked(api.register).mockResolvedValue(user);
 
     const { Wrapper, queryClient } = createWrapper();
@@ -79,6 +79,30 @@ describe("useRegister", () => {
       email: "ada@example.com",
       password: "password1",
     });
+    expect(queryClient.getQueryData(["auth", "me"])).toEqual(user);
+  });
+});
+
+describe("useUpdateProfile", () => {
+  it("writes the returned user into the ['auth','me'] cache on success", async () => {
+    const user = {
+      id: "1",
+      name: "Ada",
+      email: "ada@example.com",
+      avatarUrl: "/uploads/abc.png",
+      createdAt: "",
+      role: "regular" as const,
+    };
+    vi.mocked(api.updateProfile).mockResolvedValue(user);
+
+    const { Wrapper, queryClient } = createWrapper();
+    const { result } = renderHook(() => useUpdateProfile(), { wrapper: Wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ avatarUrl: "/uploads/abc.png" });
+    });
+
+    expect(api.updateProfile).toHaveBeenCalledWith({ avatarUrl: "/uploads/abc.png" });
     expect(queryClient.getQueryData(["auth", "me"])).toEqual(user);
   });
 });

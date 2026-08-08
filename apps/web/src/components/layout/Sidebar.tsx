@@ -2,7 +2,9 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, KanbanSquare, Plus, Trash2 } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type { Workspace } from "@teampulse/shared";
+import { useCurrentUser } from "../../hooks/useAuth";
 import { useDeleteWorkspace, useWorkspaces } from "../../hooks/useWorkspaces";
+import { isAdmin } from "../../lib/roles";
 import CreateWorkspaceModal from "../CreateWorkspaceModal";
 import WorkspaceNavTree from "./WorkspaceNavTree";
 
@@ -10,6 +12,7 @@ function Sidebar() {
   const { workspaceKey: activeWorkspaceKey } = useParams<{ workspaceKey?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const { data: currentUser } = useCurrentUser();
   const workspacesQuery = useWorkspaces();
   const deleteWorkspace = useDeleteWorkspace();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -77,14 +80,16 @@ function Sidebar() {
 
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
         <span className="text-xs font-semibold uppercase tracking-wide text-white/50">Workspaces</span>
-        <button
-          type="button"
-          aria-label="New workspace"
-          onClick={() => setIsModalOpen(true)}
-          className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-white"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        {isAdmin(currentUser) && (
+          <button
+            type="button"
+            aria-label="New workspace"
+            onClick={() => setIsModalOpen(true)}
+            className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-white"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <nav className="flex flex-col gap-1 px-2">
@@ -118,14 +123,16 @@ function Sidebar() {
                   <KanbanSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="truncate">{workspace.name}</span>
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Delete workspace "${workspace.name}"`}
-                  onClick={() => handleDelete(workspace)}
-                  className="rounded p-1 text-white/30 opacity-0 hover:bg-white/10 hover:text-danger-light group-hover:opacity-100"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                {isAdmin(currentUser) && (
+                  <button
+                    type="button"
+                    aria-label={`Delete workspace "${workspace.name}"`}
+                    onClick={() => handleDelete(workspace)}
+                    className="rounded p-1 text-white/30 opacity-0 hover:bg-white/10 hover:text-danger-light group-hover:opacity-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
               {isExpanded && (
                 <div className="mt-0.5">

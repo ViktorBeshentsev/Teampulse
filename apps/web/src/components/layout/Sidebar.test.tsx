@@ -5,10 +5,14 @@ import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-route
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as boardsApi from "../../api/boards";
 import * as workspacesApi from "../../api/workspaces";
+import { useCurrentUser } from "../../hooks/useAuth";
 import Sidebar from "./Sidebar";
 
 vi.mock("../../api/workspaces");
 vi.mock("../../api/boards");
+vi.mock("../../hooks/useAuth", () => ({
+  useCurrentUser: vi.fn(),
+}));
 
 function RouteMarker() {
   const { workspaceKey } = useParams<{ workspaceKey?: string }>();
@@ -78,6 +82,9 @@ describe("Sidebar", () => {
     ]);
     vi.mocked(workspacesApi.deleteWorkspace).mockResolvedValue(undefined);
     vi.mocked(boardsApi.listBoards).mockResolvedValue([]);
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u1", name: "Admin", email: "admin@example.com", role: "admin" },
+    } as ReturnType<typeof useCurrentUser>);
   });
 
   afterEach(() => {
@@ -103,6 +110,17 @@ describe("Sidebar", () => {
     renderSidebar();
 
     expect(await screen.findByRole("button", { name: "Acme Corp" })).toBeInTheDocument();
+  });
+
+  it("hides the new-workspace and delete-workspace controls for a non-admin", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u1", name: "Regular", email: "regular@example.com", role: "regular" },
+    } as ReturnType<typeof useCurrentUser>);
+    renderSidebar();
+    await screen.findByRole("button", { name: "Acme Corp" });
+
+    expect(screen.queryByRole("button", { name: "New workspace" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: 'Delete workspace "Acme Corp"' })).not.toBeInTheDocument();
   });
 
   it("opens the create workspace modal", async () => {

@@ -66,7 +66,7 @@ function KanbanBoard({ tasks, columns, onOpenTask }: KanbanBoardProps) {
 
   const displayTasks = applyColumnOverrides(tasks, columnOverrides);
   const activeTask = displayTasks.find((task) => task.id === activeId);
-  const activeAssigneeName = usersQuery.data?.find((user) => user.id === activeTask?.assigneeId)?.name;
+  const activeAssignee = usersQuery.data?.find((user) => user.id === activeTask?.assigneeId);
   const columnIds = columns.map((column) => column.id);
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -112,7 +112,13 @@ function KanbanBoard({ tasks, columns, onOpenTask }: KanbanBoardProps) {
       </div>
       <DragOverlay dropAnimation={dropAnimationConfig}>
         {activeTask && (
-          <TaskCard task={activeTask} assigneeName={activeAssigneeName} onOpen={() => {}} isOverlay />
+          <TaskCard
+            task={activeTask}
+            assigneeName={activeAssignee?.name}
+            assigneeAvatarUrl={activeAssignee?.avatarUrl}
+            onOpen={() => {}}
+            isOverlay
+          />
         )}
       </DragOverlay>
     </DndContext>

@@ -4,9 +4,11 @@ import { ArrowLeft, Pencil } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { STORY_POINT_VALUES, TASK_PRIORITIES } from "@teampulse/shared";
 import type { Board, BoardColumn, StoryPoints, Task, TaskPriority } from "@teampulse/shared";
+import { useCurrentUser } from "../hooks/useAuth";
 import { useSubtasks, useTask, useUpdateTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
 import { useEpics } from "../hooks/useEpics";
+import { canManage } from "../lib/roles";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
 import { columnBadgeClasses } from "../columnColors";
 import CreateSubtaskModal from "./CreateSubtaskModal";
@@ -27,6 +29,7 @@ const selectClasses =
 
 function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDetailPanelProps) {
   const navigate = useNavigate();
+  const { data: currentUser } = useCurrentUser();
   const updateTask = useUpdateTask();
   const usersQuery = useUsers();
   const epicsQuery = useEpics(task.workspaceId);
@@ -103,36 +106,40 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
             ))}
           </select>
         )}
-        <select
-          aria-label="Priority"
-          className={`rounded px-2 py-1 text-xs font-medium capitalize focus:outline-none ${PRIORITY_BADGE_CLASSES[task.priority]}`}
-          value={task.priority}
-          onChange={(event) =>
-            updateTask.mutate({ id: task.id, input: { priority: event.target.value as TaskPriority } })
-          }
-        >
-          {TASK_PRIORITIES.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Assignee"
-          className={selectClasses}
-          value={task.assigneeId ?? ""}
-          onChange={(event) =>
-            updateTask.mutate({ id: task.id, input: { assigneeId: event.target.value || null } })
-          }
-        >
-          <option value="">Unassigned</option>
-          {usersQuery.data?.map((user) => (
-            <option key={user.id} value={user.id}>
-              {user.name}
-            </option>
-          ))}
-        </select>
-        {isTopLevelTask && epicsQuery.data && epicsQuery.data.length > 0 && (
+        {canManage(currentUser) && (
+          <select
+            aria-label="Priority"
+            className={`rounded px-2 py-1 text-xs font-medium capitalize focus:outline-none ${PRIORITY_BADGE_CLASSES[task.priority]}`}
+            value={task.priority}
+            onChange={(event) =>
+              updateTask.mutate({ id: task.id, input: { priority: event.target.value as TaskPriority } })
+            }
+          >
+            {TASK_PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        )}
+        {canManage(currentUser) && (
+          <select
+            aria-label="Assignee"
+            className={selectClasses}
+            value={task.assigneeId ?? ""}
+            onChange={(event) =>
+              updateTask.mutate({ id: task.id, input: { assigneeId: event.target.value || null } })
+            }
+          >
+            <option value="">Unassigned</option>
+            {usersQuery.data?.map((user) => (
+              <option key={user.id} value={user.id}>
+                {user.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {isTopLevelTask && epicsQuery.data && epicsQuery.data.length > 0 && canManage(currentUser) && (
           <select
             aria-label="Epic"
             className={selectClasses}
@@ -149,24 +156,26 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
             ))}
           </select>
         )}
-        <select
-          id="task-story-points"
-          aria-label="Story points"
-          className={selectClasses}
-          value={task.storyPoints ?? 0}
-          onChange={(event) =>
-            updateTask.mutate({
-              id: task.id,
-              input: { storyPoints: Number(event.target.value) as StoryPoints },
-            })
-          }
-        >
-          {STORY_POINT_VALUES.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+        {canManage(currentUser) && (
+          <select
+            id="task-story-points"
+            aria-label="Story points"
+            className={selectClasses}
+            value={task.storyPoints ?? 0}
+            onChange={(event) =>
+              updateTask.mutate({
+                id: task.id,
+                input: { storyPoints: Number(event.target.value) as StoryPoints },
+              })
+            }
+          >
+            {STORY_POINT_VALUES.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        )}
         <MoveTaskControl task={task} currentBoard={board} workspaceKey={workspaceKey} />
       </div>
 
@@ -202,23 +211,27 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
             <div className="prose prose-sm max-w-none text-sm text-slate-700">
               <ReactMarkdown>{task.description}</ReactMarkdown>
             </div>
-            <button
-              type="button"
-              aria-label="Edit description"
-              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              onClick={startEditingDescription}
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
+            {canManage(currentUser) && (
+              <button
+                type="button"
+                aria-label="Edit description"
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                onClick={startEditingDescription}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         ) : (
-          <button
-            type="button"
-            className="text-sm text-slate-400 hover:text-primary"
-            onClick={startEditingDescription}
-          >
-            + Add description
-          </button>
+          canManage(currentUser) && (
+            <button
+              type="button"
+              className="text-sm text-slate-400 hover:text-primary"
+              onClick={startEditingDescription}
+            >
+              + Add description
+            </button>
+          )
         )}
       </div>
 

@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import type { DragEndEvent } from "@dnd-kit/core";
 import type { BoardColumn, Task } from "@teampulse/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useCurrentUser } from "../hooks/useAuth";
 import { useTask, useUpdateTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
 import { useCreateGithubIssue, usePrStatus } from "../hooks/useGithubIntegration";
@@ -19,6 +20,10 @@ vi.mock("../hooks/useUsers", () => ({
 vi.mock("../hooks/useGithubIntegration", () => ({
   useCreateGithubIssue: vi.fn(),
   usePrStatus: vi.fn(),
+}));
+
+vi.mock("../hooks/useAuth", () => ({
+  useCurrentUser: vi.fn(),
 }));
 
 const columns: BoardColumn[] = [
@@ -52,6 +57,9 @@ describe("KanbanBoard", () => {
       isPending: false,
     } as ReturnType<typeof useCreateGithubIssue>);
     vi.mocked(usePrStatus).mockReturnValue({ data: undefined } as ReturnType<typeof usePrStatus>);
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u1", name: "Admin", email: "admin@example.com", role: "admin" },
+    } as ReturnType<typeof useCurrentUser>);
   });
 
   it("always renders one column per board column, even with no tasks", () => {

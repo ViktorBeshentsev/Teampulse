@@ -19,6 +19,10 @@ export interface CreateTaskRepositoryInput extends Omit<CreateTaskInput, "column
 
 export interface TaskListFilters {
   workspaceId?: string;
+  // A regular user's accessible-workspace scoping filter (see
+  // canAccessWorkspace/routes/tasks.ts) — undefined means "no restriction"
+  // (admin/moderator), same optionality convention as columnIds below.
+  workspaceIds?: string[];
   columnId?: string;
   columnIds?: string[];
   priority?: TaskPriority;
@@ -46,6 +50,7 @@ export class InMemoryTaskRepository implements TaskRepository {
     return all.filter(
       (task) =>
         (!filters.workspaceId || task.workspaceId === filters.workspaceId) &&
+        (!filters.workspaceIds || filters.workspaceIds.includes(task.workspaceId)) &&
         (!filters.columnId || task.columnId === filters.columnId) &&
         (!filters.columnIds || (task.columnId && filters.columnIds.includes(task.columnId))) &&
         (!filters.priority || task.priority === filters.priority) &&

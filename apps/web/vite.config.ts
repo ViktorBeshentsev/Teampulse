@@ -15,6 +15,8 @@ export default defineConfig({
       "/boards": "http://localhost:3001",
       "/board-columns": "http://localhost:3001",
       "/sprints": "http://localhost:3001",
+      "/invitations": "http://localhost:3001",
+      "/notifications": "http://localhost:3001",
       "/uploads": "http://localhost:3001",
     },
   },

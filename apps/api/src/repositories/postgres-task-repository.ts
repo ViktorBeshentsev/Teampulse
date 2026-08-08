@@ -54,6 +54,7 @@ export class PostgresTaskRepository implements TaskRepository {
   async list(filters: TaskListFilters = {}): Promise<Task[]> {
     const conditions = [];
     if (filters.workspaceId) conditions.push(eq(tasksTable.workspaceId, filters.workspaceId));
+    if (filters.workspaceIds) conditions.push(inArray(tasksTable.workspaceId, filters.workspaceIds));
     if (filters.columnId) conditions.push(eq(tasksTable.columnId, filters.columnId));
     if (filters.columnIds) conditions.push(inArray(tasksTable.columnId, filters.columnIds));
     if (filters.priority) conditions.push(eq(tasksTable.priority, filters.priority));

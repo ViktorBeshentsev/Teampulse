@@ -70,7 +70,13 @@ describe("TaskDetailPage", () => {
       { id: "board-1", workspaceId: "ws-1", name: "Main", type: "kanban", position: 0, createdAt: "", updatedAt: "" },
     ]);
     vi.mocked(boardColumnsApi.listBoardColumns).mockResolvedValue(COLUMNS);
-    vi.mocked(authApi.getCurrentUser).mockResolvedValue({ id: "u1", name: "Bob", email: "bob@example.com" });
+    vi.mocked(authApi.getCurrentUser).mockResolvedValue({
+      id: "u1",
+      name: "Bob",
+      email: "bob@example.com",
+      createdAt: "",
+      role: "regular",
+    });
   });
 
   it("shows a loading message while the ticket key is being resolved", () => {

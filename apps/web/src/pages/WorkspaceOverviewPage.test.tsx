@@ -8,11 +8,15 @@ import * as workspacesApi from "../api/workspaces";
 import * as epicsApi from "../api/epics";
 import * as boardsApi from "../api/boards";
 import * as sprintsApi from "../api/sprints";
+import { useCurrentUser } from "../hooks/useAuth";
 
 vi.mock("../api/workspaces");
 vi.mock("../api/epics");
 vi.mock("../api/boards");
 vi.mock("../api/sprints");
+vi.mock("../hooks/useAuth", () => ({
+  useCurrentUser: vi.fn(),
+}));
 
 vi.mock("../components/MarkdownEditor", () => ({
   default: ({
@@ -95,6 +99,9 @@ describe("WorkspaceOverviewPage", () => {
     vi.mocked(boardsApi.listBoards).mockResolvedValue([]);
     vi.mocked(sprintsApi.listSprints).mockResolvedValue(SPRINTS);
     vi.mocked(sprintsApi.generateNextSprintPeriod).mockResolvedValue(SPRINTS);
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u1", name: "Admin", email: "admin@example.com", role: "admin" },
+    } as ReturnType<typeof useCurrentUser>);
   });
 
   it("renders the workspace name and key", async () => {
@@ -199,5 +206,18 @@ describe("WorkspaceOverviewPage", () => {
     await user.click(addYearButton);
 
     expect(sprintsApi.generateNextSprintPeriod).toHaveBeenCalledWith("ws-1", { unit: "year" });
+  });
+
+  it("hides description editing, backlog creation, and sprint-generation controls for a regular user", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "u2", name: "Regular", email: "regular@example.com", role: "regular" },
+    } as ReturnType<typeof useCurrentUser>);
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Marketing" });
+    expect(screen.queryByRole("button", { name: "+ Add description" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Create backlog board" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add quarter" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add year" })).not.toBeInTheDocument();
   });
 });

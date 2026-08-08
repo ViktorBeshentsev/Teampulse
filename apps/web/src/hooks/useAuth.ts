@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LoginInput, RegisterInput } from "@teampulse/shared";
-import { getCurrentUser, login, logout, register } from "../api/auth";
+import type { LoginInput, RegisterInput, UpdateProfileInput } from "@teampulse/shared";
+import { getCurrentUser, login, logout, register, updateProfile } from "../api/auth";
 
 const meKey = ["auth", "me"] as const;
 
@@ -27,6 +27,16 @@ export function useRegister() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: RegisterInput) => register(input),
+    onSuccess: (user) => {
+      queryClient.setQueryData(meKey, user);
+    },
+  });
+}
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateProfileInput) => updateProfile(input),
     onSuccess: (user) => {
       queryClient.setQueryData(meKey, user);
     },
