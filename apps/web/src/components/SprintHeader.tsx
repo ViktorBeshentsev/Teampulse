@@ -12,11 +12,11 @@ function formatDate(isoDate: string): string {
   });
 }
 
-// Renders in the slot BoardTabs normally occupies, for a sprint-type board —
-// no tabs (a sprint board isn't part of the regular multi-board switcher,
-// it's reached via the sidebar's Sprints tree) and no delete option (the API
-// already rejects that); just the sprint's code/date range and Start/Finish
-// lifecycle buttons.
+// Renders in the board-type heading slot BoardPage reserves above the filter
+// row, for a sprint-type board — no tabs (a sprint board is reached via the
+// sidebar's Sprints tree, not any board switcher) and no delete option (the
+// API already rejects that); just the sprint's code/date range and
+// Start/Finish lifecycle buttons.
 function SprintHeader({ board }: SprintHeaderProps) {
   const sprintQuery = useSprintByBoard(board.id);
   const sprint = sprintQuery.data;

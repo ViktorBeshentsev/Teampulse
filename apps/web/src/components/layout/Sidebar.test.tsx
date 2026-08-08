@@ -90,6 +90,15 @@ describe("Sidebar", () => {
     expect(screen.getByText("TeamPulse")).toBeInTheDocument();
   });
 
+  it("navigates to the home page when the TeamPulse banner is clicked", async () => {
+    const user = userEvent.setup();
+    renderSidebar();
+
+    await user.click(screen.getByRole("button", { name: "TeamPulse" }));
+
+    expect(await screen.findByTestId("route-marker")).toHaveAttribute("data-pathname", "/");
+  });
+
   it("lists workspaces from useWorkspaces", async () => {
     renderSidebar();
 

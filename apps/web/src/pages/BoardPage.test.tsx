@@ -211,7 +211,7 @@ describe("BoardPage", () => {
     await screen.findByText("Task route: TP-1");
   });
 
-  it("hides BoardTabs and shows SprintHeader for a sprint-type board", async () => {
+  it("shows SprintHeader for a sprint-type board", async () => {
     vi.mocked(boardsApi.listBoards).mockResolvedValue([
       { id: "board-1", workspaceId: "ws-1", name: "2026Q1S1", type: "sprint", position: 0, createdAt: "", updatedAt: "" },
     ]);
@@ -246,7 +246,7 @@ describe("BoardPage", () => {
     expect(screen.queryByRole("button", { name: "New board" })).not.toBeInTheDocument();
   });
 
-  it("hides BoardTabs and shows a plain 'Backlog' heading for a backlog-type board", async () => {
+  it("shows a plain 'Backlog' heading for a backlog-type board", async () => {
     vi.mocked(boardsApi.listBoards).mockResolvedValue([
       { id: "board-1", workspaceId: "ws-1", name: "Main", type: "backlog", position: 0, createdAt: "", updatedAt: "" },
     ]);
@@ -259,6 +259,14 @@ describe("BoardPage", () => {
 
     await screen.findByRole("heading", { name: "Backlog" });
     expect(screen.queryByRole("button", { name: "New board" })).not.toBeInTheDocument();
+  });
+
+  it("shows a plain heading with the board's own name for a kanban-type board, with no tabs or board-management controls", async () => {
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Main" });
+    expect(screen.queryByRole("button", { name: "New board" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Delete board/)).not.toBeInTheDocument();
   });
 
   it("renders BacklogList instead of the Kanban columns for a backlog-type board", async () => {

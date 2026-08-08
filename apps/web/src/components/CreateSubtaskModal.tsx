@@ -21,7 +21,7 @@ function CreateSubtaskModal({ parentTaskId, onClose }: CreateSubtaskModalProps) 
   const [description, setDescription] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [priority, setPriority] = useState<TaskPriority>("medium");
-  const [storyPoints, setStoryPoints] = useState<StoryPoints | undefined>(undefined);
+  const [storyPoints, setStoryPoints] = useState<StoryPoints>(0);
   const createSubtask = useCreateSubtask(parentTaskId);
   const usersQuery = useUsers();
 
@@ -103,12 +103,9 @@ function CreateSubtaskModal({ parentTaskId, onClose }: CreateSubtaskModalProps) 
         <select
           id="subtask-story-points"
           className={inputClasses}
-          value={storyPoints ?? ""}
-          onChange={(event) =>
-            setStoryPoints(event.target.value === "" ? undefined : (Number(event.target.value) as StoryPoints))
-          }
+          value={storyPoints}
+          onChange={(event) => setStoryPoints(Number(event.target.value) as StoryPoints)}
         >
-          <option value="">None</option>
           {STORY_POINT_VALUES.map((value) => (
             <option key={value} value={value}>
               {value}

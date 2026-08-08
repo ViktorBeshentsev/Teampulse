@@ -227,11 +227,19 @@ describe("sprint routes", () => {
       expect(res.statusCode).toBe(200);
       const afterSprints = res.json();
       expect(afterSprints.length).toBeGreaterThan(beforeSprints.length);
-      expect(afterSprints[afterSprints.length - 1].quarterLabel).toBe("2027Q1");
+      expect(afterSprints[afterSprints.length - 1].quarterLabel).toBe("2026Q4");
     });
 
     it("jumps to next year's Q1 when unit is 'year'", async () => {
-      const before = await ctx.app.inject({ method: "GET", url: `/workspaces/${WORKSPACE_ID}/sprints` });
+      // The read-time baseline only reaches the current quarter now — bring
+      // it to this year's Q4 first via "+ Add quarter" before "+ Add year"
+      // is actually usable.
+      const before = await ctx.app.inject({
+        method: "POST",
+        url: `/workspaces/${WORKSPACE_ID}/sprints/quarters`,
+        cookies: authCookies(ctx.app),
+        payload: { unit: "quarter" },
+      });
       const beforeSprints = before.json();
 
       const res = await ctx.app.inject({
@@ -273,6 +281,15 @@ describe("sprint routes", () => {
 
     it("rejects a second 'year' call in a row with 409 — the new latest quarter isn't a Q4 yet", async () => {
       const freshWorkspaceId = "66666666-6666-6666-6666-666666666666";
+      // A brand-new workspace's baseline only reaches its current quarter —
+      // bring it to this year's Q4 first via "+ Add quarter" before "+ Add
+      // year" is actually usable.
+      await ctx.app.inject({
+        method: "POST",
+        url: `/workspaces/${freshWorkspaceId}/sprints/quarters`,
+        cookies: authCookies(ctx.app),
+        payload: { unit: "quarter" },
+      });
       const first = await ctx.app.inject({
         method: "POST",
         url: `/workspaces/${freshWorkspaceId}/sprints/quarters`,

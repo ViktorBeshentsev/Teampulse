@@ -79,7 +79,7 @@ describe("CreateTaskModal", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: undefined, assigneeId: undefined, columnId: "col-todo", priority: "medium", storyPoints: undefined },
+      { title: "New task", description: undefined, assigneeId: undefined, columnId: "col-todo", priority: "medium", storyPoints: 0 },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
   });
@@ -95,7 +95,7 @@ describe("CreateTaskModal", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: "details", assigneeId: "u1", columnId: "col-todo", priority: "medium", storyPoints: undefined },
+      { title: "New task", description: "details", assigneeId: "u1", columnId: "col-todo", priority: "medium", storyPoints: 0 },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
 
@@ -113,7 +113,7 @@ describe("CreateTaskModal", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: undefined, assigneeId: undefined, columnId: "col-todo", priority: "urgent", storyPoints: undefined },
+      { title: "New task", description: undefined, assigneeId: undefined, columnId: "col-todo", priority: "urgent", storyPoints: 0 },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
   });
@@ -161,7 +161,7 @@ describe("CreateTaskModal", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mutate).toHaveBeenCalledWith(
-      { title: "New task", description: undefined, assigneeId: undefined, columnId: "col-backlog", priority: "medium", storyPoints: undefined },
+      { title: "New task", description: undefined, assigneeId: undefined, columnId: "col-backlog", priority: "medium", storyPoints: 0 },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
   });

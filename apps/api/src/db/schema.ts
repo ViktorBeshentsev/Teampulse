@@ -172,6 +172,7 @@ export async function runMigrations(pool: pg.Pool): Promise<void> {
   await pool.query(SCHEMA_SQL);
   await seedDefaultWorkspaceIfMissing(pool);
   await backfillTaskColumnsIfNeeded(pool);
+  await removeEmptyKanbanBoards(pool);
 }
 
 async function seedDefaultWorkspaceIfMissing(pool: pg.Pool): Promise<void> {
@@ -250,4 +251,24 @@ async function backfillTaskColumnsIfNeeded(pool: pg.Pool): Promise<void> {
     ticketNumber,
     workspace.id,
   ]);
+}
+
+// A general-purpose "kanban" board (the removed "Main" board and anything
+// like it) is no longer a product concept — no `apps/web` UI creates one
+// anymore. Runs on every startup to clean up leftovers from before that
+// change, and from this file's own legacy seed above if it ever seeds a
+// "Main" board that ends up with no tasks in it. Only ever removes a kanban
+// board with zero tasks referencing any of its columns — board_columns and
+// tasks both cascade off a deleted board, so this would destroy real data if
+// it matched a non-empty one, hence the NOT EXISTS guard.
+async function removeEmptyKanbanBoards(pool: pg.Pool): Promise<void> {
+  await pool.query(`
+    DELETE FROM boards b
+    WHERE b.type = 'kanban'
+      AND NOT EXISTS (
+        SELECT 1 FROM board_columns bc
+        JOIN tasks t ON t.column_id = bc.id
+        WHERE bc.board_id = b.id
+      )
+  `);
 }

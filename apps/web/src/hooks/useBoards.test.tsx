@@ -43,26 +43,6 @@ describe("useBoards", () => {
       id: "1",
       workspaceId: "ws-1",
       name: "Backlog",
-      type: "kanban",
-      position: 1,
-      createdAt: "",
-      updatedAt: "",
-    });
-
-    const { result } = renderHook(() => useCreateBoard("ws-1"), { wrapper: createWrapper().Wrapper });
-
-    await act(async () => {
-      await result.current.mutateAsync({ name: "Backlog" });
-    });
-
-    expect(api.createBoard).toHaveBeenCalledWith("ws-1", { name: "Backlog" });
-  });
-
-  it("passes an explicit board type through to createBoard", async () => {
-    vi.mocked(api.createBoard).mockResolvedValue({
-      id: "1",
-      workspaceId: "ws-1",
-      name: "Backlog",
       type: "backlog",
       position: 1,
       createdAt: "",

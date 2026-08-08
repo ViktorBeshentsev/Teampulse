@@ -57,14 +57,12 @@ function BacklogList({ tasks, onOpenTask }: BacklogListProps) {
               >
                 {task.priority}
               </span>
-              {task.storyPoints !== undefined && (
-                <span
-                  className="whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 border border-slate-300"
-                  title="Story points"
-                >
-                  {task.storyPoints} pts
-                </span>
-              )}
+              <span
+                className="whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 border border-slate-300"
+                title="Story points"
+              >
+                {task.storyPoints ?? 0} pts
+              </span>
               {name ? (
                 <span
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-light/40 text-xs font-semibold text-primary-dark"

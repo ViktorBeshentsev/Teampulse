@@ -4,6 +4,7 @@ import {
   createSubtask,
   createTask,
   deleteTask,
+  getMyTickets,
   getTask,
   getTaskBoard,
   getTaskByKey,
@@ -75,6 +76,18 @@ export function useTaskBoard(taskId?: string) {
     queryKey: ["taskBoard", taskId ?? ""],
     queryFn: () => getTaskBoard(taskId!),
     enabled: Boolean(taskId),
+  });
+}
+
+// The home page's "my tickets" list. Deliberately not nested under "tasks"
+// — same reasoning as taskKey above: useUpdateTask's optimistic patch
+// matches every ["tasks", ...] query as a Task[] and .map()s over it, but
+// each entry here is a MyTicket ({ task, board, workspace, sprint }), not a
+// plain Task.
+export function useMyTickets() {
+  return useQuery({
+    queryKey: ["myTickets"],
+    queryFn: getMyTickets,
   });
 }
 

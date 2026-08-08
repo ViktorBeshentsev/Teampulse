@@ -31,32 +31,24 @@ describe("board routes", () => {
     ({ app, boardColumnRepository, boardRepository } = await buildApp());
   });
 
-  it("creates and lists boards for a workspace, defaulting to kanban", async () => {
+  it("creates and lists boards for a workspace", async () => {
     const createRes = await app.inject({
       method: "POST",
       url: `/workspaces/${WORKSPACE_ID}/boards`,
       cookies: authCookies(app),
-      payload: { name: "Main" },
+      payload: { name: "Backlog", type: "backlog" },
     });
     expect(createRes.statusCode).toBe(201);
     const created = createRes.json();
-    expect(created).toMatchObject({ name: "Main", workspaceId: WORKSPACE_ID, type: "kanban", position: 0 });
+    expect(created).toMatchObject({
+      name: "Backlog",
+      workspaceId: WORKSPACE_ID,
+      type: "backlog",
+      position: 0,
+    });
 
     const listRes = await app.inject({ method: "GET", url: `/workspaces/${WORKSPACE_ID}/boards` });
     expect(listRes.json()).toEqual([created]);
-  });
-
-  it("seeds the 4 default columns for a kanban board", async () => {
-    const createRes = await app.inject({
-      method: "POST",
-      url: `/workspaces/${WORKSPACE_ID}/boards`,
-      cookies: authCookies(app),
-      payload: { name: "Main" },
-    });
-    const { id } = createRes.json();
-
-    const columns = await boardColumnRepository.listByBoard(id);
-    expect(columns.map((c) => c.label)).toEqual(["Todo", "In Progress", "Review", "Done"]);
   });
 
   it("seeds a single implicit column for a backlog board", async () => {
@@ -78,7 +70,17 @@ describe("board routes", () => {
       method: "POST",
       url: `/workspaces/${WORKSPACE_ID}/boards`,
       cookies: authCookies(app),
-      payload: { name: "" },
+      payload: { name: "", type: "backlog" },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("rejects a missing type", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: `/workspaces/${WORKSPACE_ID}/boards`,
+      cookies: authCookies(app),
+      payload: { name: "Backlog" },
     });
     expect(res.statusCode).toBe(400);
   });
@@ -88,7 +90,17 @@ describe("board routes", () => {
       method: "POST",
       url: `/workspaces/${WORKSPACE_ID}/boards`,
       cookies: authCookies(app),
-      payload: { name: "Main", type: "scrum" },
+      payload: { name: "Backlog", type: "scrum" },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("rejects type 'kanban' — a general-purpose Kanban board is never user-creatable", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: `/workspaces/${WORKSPACE_ID}/boards`,
+      cookies: authCookies(app),
+      payload: { name: "Main", type: "kanban" },
     });
     expect(res.statusCode).toBe(400);
   });
@@ -107,7 +119,7 @@ describe("board routes", () => {
     const res = await app.inject({
       method: "POST",
       url: `/workspaces/${WORKSPACE_ID}/boards`,
-      payload: { name: "Main" },
+      payload: { name: "Backlog", type: "backlog" },
     });
     expect(res.statusCode).toBe(401);
   });
@@ -122,7 +134,7 @@ describe("board routes", () => {
       method: "POST",
       url: `/workspaces/${WORKSPACE_ID}/boards`,
       cookies: authCookies(app),
-      payload: { name: "Main" },
+      payload: { name: "Backlog", type: "backlog" },
     });
     const { id } = createRes.json();
 
@@ -163,7 +175,7 @@ describe("board routes", () => {
       method: "POST",
       url: `/workspaces/${WORKSPACE_ID}/boards`,
       cookies: authCookies(app),
-      payload: { name: "Main" },
+      payload: { name: "Backlog", type: "backlog" },
     });
     const { id } = createRes.json();
 
@@ -176,7 +188,7 @@ describe("board routes", () => {
       method: "POST",
       url: `/workspaces/${WORKSPACE_ID}/boards`,
       cookies: authCookies(app),
-      payload: { name: "Main" },
+      payload: { name: "Backlog", type: "backlog" },
     });
     const { id } = createRes.json();
 
@@ -204,7 +216,7 @@ describe("board routes", () => {
       method: "POST",
       url: `/workspaces/${WORKSPACE_ID}/boards`,
       cookies: authCookies(app),
-      payload: { name: "Main" },
+      payload: { name: "Backlog", type: "backlog" },
     });
     const { id } = createRes.json();
 

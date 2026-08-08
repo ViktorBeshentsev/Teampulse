@@ -56,23 +56,6 @@ describe("workspace routes", () => {
     expect(listRes.json()).toEqual([created]);
   });
 
-  it("creates a default Main board with four columns alongside the workspace", async () => {
-    const createRes = await ctx.app.inject({
-      method: "POST",
-      url: "/workspaces",
-      cookies: authCookies(ctx.app),
-      payload: { name: "TeamPulse", key: "TP" },
-    });
-    const workspace = createRes.json();
-
-    const boards = await ctx.boardRepository.listByWorkspace(workspace.id);
-    const main = boards.find((b) => b.name === "Main")!;
-    expect(main.type).toBe("kanban");
-
-    const columns = await ctx.boardColumnRepository.listByBoard(main.id);
-    expect(columns.map((c) => c.label)).toEqual(["Todo", "In Progress", "Review", "Done"]);
-  });
-
   it("also creates a Backlog board alongside the workspace", async () => {
     const createRes = await ctx.app.inject({
       method: "POST",

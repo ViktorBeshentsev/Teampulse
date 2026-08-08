@@ -404,9 +404,12 @@ describe("boardTypeSchema", () => {
 });
 
 describe("userCreatableBoardTypeSchema", () => {
-  it("accepts kanban and backlog", () => {
-    expect(userCreatableBoardTypeSchema.parse("kanban")).toBe("kanban");
+  it("accepts backlog", () => {
     expect(userCreatableBoardTypeSchema.parse("backlog")).toBe("backlog");
+  });
+
+  it("rejects kanban — a general-purpose Kanban board is never user-creatable", () => {
+    expect(() => userCreatableBoardTypeSchema.parse("kanban")).toThrow();
   });
 
   it("rejects sprint — only the internal sprint-provisioning service creates those", () => {
@@ -415,11 +418,11 @@ describe("userCreatableBoardTypeSchema", () => {
 });
 
 describe("createBoardSchema", () => {
-  it("accepts a name with no type (type is optional)", () => {
-    expect(createBoardSchema.parse({ name: "Backlog" })).toEqual({ name: "Backlog" });
+  it("requires an explicit type", () => {
+    expect(() => createBoardSchema.parse({ name: "Backlog" })).toThrow();
   });
 
-  it("accepts an explicit type", () => {
+  it("accepts a name with an explicit backlog type", () => {
     expect(createBoardSchema.parse({ name: "Backlog", type: "backlog" })).toEqual({
       name: "Backlog",
       type: "backlog",
@@ -427,11 +430,15 @@ describe("createBoardSchema", () => {
   });
 
   it("rejects an empty name", () => {
-    expect(() => createBoardSchema.parse({ name: "" })).toThrow();
+    expect(() => createBoardSchema.parse({ name: "", type: "backlog" })).toThrow();
   });
 
   it("rejects an invalid type", () => {
     expect(() => createBoardSchema.parse({ name: "Backlog", type: "scrum" })).toThrow();
+  });
+
+  it("rejects type 'kanban' — narrowed to the user-creatable subset", () => {
+    expect(() => createBoardSchema.parse({ name: "Main", type: "kanban" })).toThrow();
   });
 
   it("rejects type 'sprint' — narrowed to the user-creatable subset", () => {

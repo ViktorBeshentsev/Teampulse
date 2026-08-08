@@ -277,6 +277,13 @@ describe("PostgresTaskRepository", () => {
     expect(await repo.list({ columnId, priority: "high" })).toEqual([highTodo]);
   });
 
+  it("filters by assigneeId", async () => {
+    const mine = await repo.create({ title: "Assigned to Alice", columnId, workspaceId, key: nextKey(), assigneeId: aliceId });
+    await repo.create({ title: "Unassigned", columnId, workspaceId, key: nextKey() });
+
+    expect(await repo.list({ assigneeId: aliceId })).toEqual([mine]);
+  });
+
   it("removes a task, keeping its event trail with task_id set to null", async () => {
     const task = await repo.create({ title: "Write docs", columnId, workspaceId, key: nextKey() });
 

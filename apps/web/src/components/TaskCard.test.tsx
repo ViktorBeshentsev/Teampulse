@@ -53,10 +53,10 @@ describe("TaskCard", () => {
     expect(screen.getByText("5 pts")).toBeInTheDocument();
   });
 
-  it("renders no story points badge when unset", () => {
+  it("renders a 0 pts badge when unset", () => {
     render(<TaskCard task={baseTask} onOpen={onOpen} />);
 
-    expect(screen.queryByText(/pts$/)).not.toBeInTheDocument();
+    expect(screen.getByText("0 pts")).toBeInTheDocument();
   });
 
   it("renders the assignee initials when a name is given", () => {

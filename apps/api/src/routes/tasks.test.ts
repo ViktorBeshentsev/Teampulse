@@ -4,6 +4,7 @@ import Fastify from "fastify";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryBoardColumnRepository } from "../repositories/board-column-repository.js";
 import { InMemoryBoardRepository } from "../repositories/board-repository.js";
+import { InMemorySprintRepository } from "../repositories/sprint-repository.js";
 import { InMemoryTaskRepository } from "../repositories/task-repository.js";
 import type { TaskRepository } from "../repositories/task-repository.js";
 import { InMemoryWorkspaceRepository } from "../repositories/workspace-repository.js";
@@ -18,6 +19,7 @@ async function buildApp(taskRepositoryOverride?: TaskRepository) {
   const workspaceRepository = new InMemoryWorkspaceRepository();
   const boardRepository = new InMemoryBoardRepository();
   const boardColumnRepository = new InMemoryBoardColumnRepository();
+  const sprintRepository = new InMemorySprintRepository();
   const taskRepository = taskRepositoryOverride ?? new InMemoryTaskRepository();
 
   const workspace = await workspaceRepository.create({ name: "TeamPulse", key: "TP" });
@@ -25,13 +27,29 @@ async function buildApp(taskRepositoryOverride?: TaskRepository) {
   const column = await boardColumnRepository.create(board.id, { label: "Todo" });
   const otherColumn = await boardColumnRepository.create(board.id, { label: "Done" });
 
-  const deps: TaskRouteDependencies = { taskRepository, boardColumnRepository, boardRepository, workspaceRepository };
+  const deps: TaskRouteDependencies = {
+    taskRepository,
+    boardColumnRepository,
+    boardRepository,
+    workspaceRepository,
+    sprintRepository,
+  };
   await taskRoutes(app, deps);
-  return { app, board, columnId: column.id, otherColumnId: otherColumn.id, taskRepository };
+  return {
+    app,
+    workspace,
+    board,
+    columnId: column.id,
+    otherColumnId: otherColumn.id,
+    taskRepository,
+    boardRepository,
+    boardColumnRepository,
+    sprintRepository,
+  };
 }
 
-function authCookies(app: Awaited<ReturnType<typeof buildApp>>["app"]) {
-  return { token: app.jwt.sign({ sub: "test-user" }) };
+function authCookies(app: Awaited<ReturnType<typeof buildApp>>["app"], sub = "test-user") {
+  return { token: app.jwt.sign({ sub }) };
 }
 
 describe("task routes", () => {
@@ -188,6 +206,79 @@ describe("task routes", () => {
 
     const res = await ctx.app.inject({ method: "GET", url: `/tasks/${epic.id}/board` });
     expect(res.statusCode).toBe(404);
+  });
+
+  describe("GET /tasks/mine", () => {
+    const ME = "10000000-0000-0000-0000-000000000001";
+    const SOMEONE_ELSE = "20000000-0000-0000-0000-000000000002";
+
+    it("returns 401 without authentication", async () => {
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine" });
+      expect(res.statusCode).toBe(401);
+    });
+
+    it("returns only tasks assigned to the authenticated caller, each with its board/workspace attached", async () => {
+      const mineRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: authCookies(ctx.app),
+        payload: { title: "Mine", columnId: ctx.columnId, assigneeId: ME },
+      });
+      const mine = mineRes.json();
+      await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: authCookies(ctx.app),
+        payload: { title: "Someone else's", columnId: ctx.columnId, assigneeId: SOMEONE_ELSE },
+      });
+
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: authCookies(ctx.app, ME) });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual([{ task: mine, board: ctx.board, workspace: ctx.workspace, sprint: null }]);
+    });
+
+    it("attaches sprint: null for a ticket on a backlog board", async () => {
+      const backlogBoard = await ctx.boardRepository.create(ctx.workspace.id, { name: "Backlog", type: "backlog" });
+      const backlogColumn = await ctx.boardColumnRepository.create(backlogBoard.id, { label: "Backlog" });
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: authCookies(ctx.app),
+        payload: { title: "Backlog ticket", columnId: backlogColumn.id, assigneeId: ME },
+      });
+      const task = createRes.json();
+
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: authCookies(ctx.app, ME) });
+
+      expect(res.json()).toEqual([{ task, board: backlogBoard, workspace: ctx.workspace, sprint: null }]);
+    });
+
+    it("attaches the paired sprint for a ticket on a sprint board", async () => {
+      const sprintBoard = await ctx.boardRepository.create(ctx.workspace.id, { name: "2026Q1S1", type: "sprint" });
+      const sprintColumn = await ctx.boardColumnRepository.create(sprintBoard.id, { label: "Todo" });
+      const sprint = await ctx.sprintRepository.create({
+        workspaceId: ctx.workspace.id,
+        boardId: sprintBoard.id,
+        sprintIndex: 0,
+        quarterLabel: "2026Q1",
+        sprintNumberInQuarter: 1,
+        code: "2026Q1S1",
+        startDate: "2026-01-05",
+        endDate: "2026-01-18",
+      });
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: authCookies(ctx.app),
+        payload: { title: "Sprint ticket", columnId: sprintColumn.id, assigneeId: ME },
+      });
+      const task = createRes.json();
+
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: authCookies(ctx.app, ME) });
+
+      expect(res.json()).toEqual([{ task, board: sprintBoard, workspace: ctx.workspace, sprint }]);
+    });
   });
 
   it("rejects an invalid priority filter", async () => {

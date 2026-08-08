@@ -209,6 +209,7 @@ describe("index (server wiring)", () => {
       boardColumnRepository: boardColumnRepo.instances[0],
       boardRepository: boardRepo.instances[0],
       workspaceRepository: workspaceRepo.instances[0],
+      sprintRepository: sprintRepo.instances[0],
     });
     expect(userRoutesMock).toHaveBeenCalledWith(app, userRepo.instances[0]);
     expect(githubRoutesMock).toHaveBeenCalledWith(app, taskRepo.instances[0], expect.any(FakeRestGithubClient));

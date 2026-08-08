@@ -36,9 +36,11 @@ export const BOARD_TYPES = ["kanban", "backlog", "sprint"] as const;
 export type BoardType = (typeof BOARD_TYPES)[number];
 
 // "sprint" boards are only ever created by the internal sprint-provisioning
-// service (apps/api/src/services/sprint-service.ts) — this is the subset a
-// user can actually pick from a "new board" form.
-export const USER_CREATABLE_BOARD_TYPES = ["kanban", "backlog"] as const;
+// service (apps/api/src/services/sprint-service.ts), and a general-purpose
+// "kanban" board is never user-creatable either — the only board a user can
+// bring into existence themselves is the workspace's single on-demand
+// Backlog board.
+export const USER_CREATABLE_BOARD_TYPES = ["backlog"] as const;
 
 export type UserCreatableBoardType = (typeof USER_CREATABLE_BOARD_TYPES)[number];
 
@@ -119,6 +121,18 @@ export interface User {
   id: string;
   name: string;
   email: string;
+}
+
+// A composite, read-only view — never sent as input, only returned by
+// GET /tasks/mine — pairing a task assigned to the current user with the
+// board/workspace/sprint context needed to group it (by workspace, then by
+// Sprint or Backlog) without an N+1 lookup per task. `sprint` is only set
+// when `board.type === "sprint"`.
+export interface MyTicket {
+  task: Task;
+  board: Board;
+  workspace: Workspace;
+  sprint: Sprint | null;
 }
 
 export interface Note {

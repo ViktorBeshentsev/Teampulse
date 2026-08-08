@@ -56,6 +56,12 @@ describe("BacklogList", () => {
     expect(screen.getByText("8 pts")).toBeInTheDocument();
   });
 
+  it("renders a 0 pts badge when unset", () => {
+    render(<BacklogList tasks={[baseTask]} onOpenTask={onOpenTask} />);
+
+    expect(screen.getByText("0 pts")).toBeInTheDocument();
+  });
+
   it("resolves and renders the assignee initials via useUsers", () => {
     render(<BacklogList tasks={[{ ...baseTask, assigneeId: "u1" }]} onOpenTask={onOpenTask} />);
 

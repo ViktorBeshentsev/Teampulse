@@ -4,10 +4,10 @@ import TopBarUserMenu from "./components/layout/TopBarUserMenu";
 import BoardPage from "./pages/BoardPage";
 import EpicDetailPage from "./pages/EpicDetailPage";
 import EpicsPage from "./pages/EpicsPage";
+import HomePage from "./pages/HomePage";
 import TaskDetailPage from "./pages/TaskDetailPage";
 import TaskRedirectPage from "./pages/TaskRedirectPage";
 import WorkspaceOverviewPage from "./pages/WorkspaceOverviewPage";
-import BoardRedirect from "./routes/BoardRedirect";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ProtectedRoute from "./routes/ProtectedRoute";
@@ -22,7 +22,7 @@ function App() {
           path="/"
           element={
             <AppShell rightSlot={<TopBarUserMenu />}>
-              <BoardRedirect />
+              <HomePage />
             </AppShell>
           }
         />

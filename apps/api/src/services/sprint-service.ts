@@ -113,7 +113,7 @@ export async function ensureSprintsUpToDate(
 
 // The "+ Add quarter" action — extends generation exactly one quarter beyond
 // whatever is currently the furthest-generated quarter, going further out
-// than the current+next-quarter invariant ensureSprintsUpToDate maintains
+// than the current-quarter-only invariant ensureSprintsUpToDate maintains
 // on its own. Runs the normal baseline first, so `latest` is guaranteed to
 // exist afterward (computeTargetSprintIndex always covers at least the
 // current sprint).
@@ -167,10 +167,11 @@ export class PreviousYearIncompleteError extends Error {
 }
 
 // Workspace creation's seed — only the current quarter, from today's own
-// sprint through the end of its quarter, not the current+next-quarter
-// buffer ensureSprintsUpToDate maintains for reads. The first time the new
-// workspace's Sprints tree/Overview page is opened, that normal read-time
-// ensure tops up next quarter automatically, same as it always has.
+// sprint through the end of its quarter. This is now the same baseline
+// ensureSprintsUpToDate itself maintains on every read, so opening the new
+// workspace's Sprints tree/Overview page afterward generates nothing further
+// on its own — a later quarter only ever appears via the explicit
+// "+ Add quarter"/"+ Add year" actions above.
 export async function seedCurrentQuarterSprints(
   deps: SprintServiceDeps,
   workspaceId: string,

@@ -271,6 +271,32 @@ describe("InMemoryTaskRepository", () => {
     expect(await repo.list({ priority: "low" })).toEqual([low]);
   });
 
+  it("filters by assigneeId", async () => {
+    const repo = new InMemoryTaskRepository();
+    const mine = await repo.create({
+      title: "Assigned to me",
+      columnId: COLUMN_ID,
+      workspaceId: WORKSPACE_ID,
+      key: nextKey(),
+      assigneeId: "user-1",
+    });
+    await repo.create({
+      title: "Assigned to someone else",
+      columnId: COLUMN_ID,
+      workspaceId: WORKSPACE_ID,
+      key: nextKey(),
+      assigneeId: "user-2",
+    });
+    await repo.create({
+      title: "Unassigned",
+      columnId: COLUMN_ID,
+      workspaceId: WORKSPACE_ID,
+      key: nextKey(),
+    });
+
+    expect(await repo.list({ assigneeId: "user-1" })).toEqual([mine]);
+  });
+
   it("filters by columnId and priority together", async () => {
     const repo = new InMemoryTaskRepository();
     const match = await repo.create({

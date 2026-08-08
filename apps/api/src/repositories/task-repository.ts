@@ -25,6 +25,7 @@ export interface TaskListFilters {
   isEpic?: boolean;
   epicId?: string;
   parentTaskId?: string;
+  assigneeId?: string;
 }
 
 export interface TaskRepository {
@@ -50,7 +51,8 @@ export class InMemoryTaskRepository implements TaskRepository {
         (!filters.priority || task.priority === filters.priority) &&
         (filters.isEpic === undefined || task.isEpic === filters.isEpic) &&
         (!filters.epicId || task.epicId === filters.epicId) &&
-        (!filters.parentTaskId || task.parentTaskId === filters.parentTaskId),
+        (!filters.parentTaskId || task.parentTaskId === filters.parentTaskId) &&
+        (!filters.assigneeId || task.assigneeId === filters.assigneeId),
     );
   }
 

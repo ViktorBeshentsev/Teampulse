@@ -146,7 +146,7 @@ export const userCreatableBoardTypeSchema = z.enum(USER_CREATABLE_BOARD_TYPES);
 
 export const createBoardSchema = z.object({
   name: z.string().min(1),
-  type: userCreatableBoardTypeSchema.optional(),
+  type: userCreatableBoardTypeSchema,
 });
 
 export const updateBoardSchema = z

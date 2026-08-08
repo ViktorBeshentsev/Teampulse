@@ -5,8 +5,8 @@ import { useWorkspaces } from "./useWorkspaces";
 // name) to the real Workspace/Board objects — both BoardPage and
 // TaskDetailPage need this same lookup, so it lives in one place. Workspaces
 // and a workspace's boards are both small, already-fully-fetched lists
-// (Sidebar/BoardTabs load them unconditionally today), so resolving by
-// .key/.name against that same cached data adds no extra request.
+// (Sidebar loads them unconditionally today), so resolving by .key/.name
+// against that same cached data adds no extra request.
 export function useResolvedBoard(workspaceKey?: string, boardName?: string) {
   const workspacesQuery = useWorkspaces();
   const workspace = workspacesQuery.data?.find((w) => w.key === workspaceKey);

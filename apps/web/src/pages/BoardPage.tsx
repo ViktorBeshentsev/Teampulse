@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { usePriorityFilter } from "../hooks/usePriorityFilter";
 import { useSortOption } from "../hooks/useSortOption";
@@ -8,13 +8,11 @@ import { useResolvedBoard } from "../hooks/useResolvedBoard";
 import PriorityFilter from "../components/PriorityFilter";
 import TaskSearchInput from "../components/TaskSearchInput";
 import SortSelect from "../components/SortSelect";
-import BoardTabs from "../components/BoardTabs";
 import KanbanBoard from "../components/KanbanBoard";
 import BacklogList from "../components/BacklogList";
 import CreateTaskModal from "../components/CreateTaskModal";
 import SprintHeader from "../components/SprintHeader";
 import { sortTasks } from "../sortTasks";
-import { LAST_BOARD_STORAGE_KEY, LAST_WORKSPACE_STORAGE_KEY } from "../routes/boardStorage";
 
 function BoardPage() {
   const { workspaceKey, boardName } = useParams<{ workspaceKey: string; boardName: string }>();
@@ -29,13 +27,6 @@ function BoardPage() {
   );
   const columnsQuery = useBoardColumns(board?.id);
   const tasksQuery = useTasks(board?.id, priorityFilter === "all" ? undefined : priorityFilter);
-
-  useEffect(() => {
-    if (workspace && board) {
-      localStorage.setItem(LAST_WORKSPACE_STORAGE_KEY, workspace.key);
-      localStorage.setItem(LAST_BOARD_STORAGE_KEY, board.name);
-    }
-  }, [workspace, board]);
 
   const filteredTasks = tasksQuery.data?.filter((task) =>
     task.title.toLowerCase().includes(titleQuery.trim().toLowerCase()),
@@ -66,7 +57,7 @@ function BoardPage() {
       ) : board.type === "backlog" ? (
         <h1 className="text-lg font-semibold text-ink">Backlog</h1>
       ) : (
-        <BoardTabs workspaceId={workspace.id} workspaceKey={workspace.key} activeBoardId={board.id} />
+        <h1 className="text-lg font-semibold text-ink">{board.name}</h1>
       )}
 
       <div className="flex flex-wrap items-center gap-3">

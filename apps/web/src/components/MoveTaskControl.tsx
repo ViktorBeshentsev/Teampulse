@@ -24,11 +24,14 @@ function MoveTaskControl({ task, currentBoard, workspaceKey }: MoveTaskControlPr
   const [isMoving, setIsMoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const targetBoards = (boardsQuery.data ?? []).filter(
-    (board) =>
-      board.id !== currentBoard.id &&
-      board.type === (currentBoard.type === "backlog" ? "kanban" : "backlog"),
-  );
+  const targetBoards = (boardsQuery.data ?? []).filter((board) => {
+    if (board.id === currentBoard.id) {
+      return false;
+    }
+    return currentBoard.type === "backlog"
+      ? board.type === "sprint"
+      : board.type === "backlog";
+  });
 
   if (targetBoards.length === 0) {
     return null;

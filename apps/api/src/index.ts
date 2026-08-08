@@ -60,7 +60,13 @@ app.get("/health", async () => {
   return { status: "ok" };
 });
 
-await taskRoutes(app, { taskRepository, boardColumnRepository, boardRepository, workspaceRepository });
+await taskRoutes(app, {
+  taskRepository,
+  boardColumnRepository,
+  boardRepository,
+  workspaceRepository,
+  sprintRepository,
+});
 await userRoutes(app, userRepository);
 await githubRoutes(app, taskRepository, github);
 await noteRoutes(app, noteRepository);

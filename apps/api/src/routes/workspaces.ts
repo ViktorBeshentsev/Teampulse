@@ -11,10 +11,6 @@ import type { WorkspaceRepository } from "../repositories/workspace-repository.j
 import { createBoardWithDefaultColumns } from "../services/board-provisioning.js";
 import { seedCurrentQuarterSprints } from "../services/sprint-service.js";
 
-// A brand-new workspace needs somewhere for its owner to land immediately —
-// mirrors the "Default"/"Main"/4-column seed the startup migration creates
-// for pre-existing data (apps/api/src/db/schema.ts).
-const DEFAULT_BOARD_NAME = "Main";
 const DEFAULT_BACKLOG_BOARD_NAME = "Backlog";
 
 export async function workspaceRoutes(
@@ -43,7 +39,6 @@ export async function workspaceRoutes(
       const input = createWorkspaceSchema.parse(request.body);
       const workspace = await repository.create(input);
       const deps = { boardRepository, boardColumnRepository };
-      await createBoardWithDefaultColumns(deps, workspace.id, { name: DEFAULT_BOARD_NAME });
       await createBoardWithDefaultColumns(deps, workspace.id, {
         name: DEFAULT_BACKLOG_BOARD_NAME,
         type: "backlog",

@@ -1,4 +1,12 @@
-import type { Board, CreateSubtaskInput, CreateTaskInput, Task, TaskPriority, UpdateTaskInput } from "@teampulse/shared";
+import type {
+  Board,
+  CreateSubtaskInput,
+  CreateTaskInput,
+  MyTicket,
+  Task,
+  TaskPriority,
+  UpdateTaskInput,
+} from "@teampulse/shared";
 
 async function parseResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -40,6 +48,10 @@ export function getTaskByKey(key: string): Promise<Task> {
 
 export function getTaskBoard(id: string): Promise<Board> {
   return fetch(`/tasks/${id}/board`).then((res) => parseResponse<Board>(res));
+}
+
+export function getMyTickets(): Promise<MyTicket[]> {
+  return fetch("/tasks/mine").then((res) => parseResponse<MyTicket[]>(res));
 }
 
 export function createSubtask(parentTaskId: string, input: CreateSubtaskInput): Promise<Task> {

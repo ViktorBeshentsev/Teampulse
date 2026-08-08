@@ -44,6 +44,7 @@ describe("App", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.mocked(api.listTasks).mockResolvedValue([]);
+    vi.mocked(api.getMyTickets).mockResolvedValue([]);
     vi.mocked(usersApi.listUsers).mockResolvedValue([]);
     vi.mocked(workspacesApi.listWorkspaces).mockResolvedValue([
       { id: "ws-1", name: "Acme Corp", key: "AC", createdAt: "", updatedAt: "" },
@@ -165,7 +166,7 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Acme Corp" })).toBeInTheDocument();
   });
 
-  it("redirects an authenticated user at / to their first workspace/board", async () => {
+  it("renders the home page for an authenticated user at /, not a board redirect", async () => {
     vi.mocked(useCurrentUser).mockReturnValue({
       data: { id: "1", name: "Ada Lovelace", email: "ada@example.com" },
       isLoading: false,
@@ -173,9 +174,7 @@ describe("App", () => {
 
     renderApp("/");
 
-    // Landing on the resolved board route renders its "+ New task" button —
-    // proof the / -> /workspace/:workspaceKey/board/:boardName redirect
-    // actually happened.
-    await screen.findByRole("button", { name: "+ New task" });
+    expect(await screen.findByRole("heading", { name: /Ada Lovelace/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ New task" })).not.toBeInTheDocument();
   });
 });

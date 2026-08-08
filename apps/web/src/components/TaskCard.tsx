@@ -60,14 +60,12 @@ function TaskCard({ task, assigneeName, onOpen, isOverlay }: TaskCardProps) {
             >
               {task.priority}
             </span>
-            {task.storyPoints !== undefined && (
-              <span
-                className="rounded px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 border border-slate-300"
-                title="Story points"
-              >
-                {task.storyPoints} pts
-              </span>
-            )}
+            <span
+              className="rounded px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 border border-slate-300"
+              title="Story points"
+            >
+              {task.storyPoints ?? 0} pts
+            </span>
           </div>
 
           {assigneeName ? (

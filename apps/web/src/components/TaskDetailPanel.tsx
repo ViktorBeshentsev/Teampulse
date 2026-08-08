@@ -87,7 +87,7 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {columns.length > 0 && (
+        {columns.length > 0 && board.type !== "backlog" && (
           <select
             aria-label="Status"
             className={`rounded px-2 py-1 text-xs font-semibold focus:outline-none ${statusClasses}`}
@@ -132,7 +132,7 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
             </option>
           ))}
         </select>
-        {isTopLevelTask && (
+        {isTopLevelTask && epicsQuery.data && epicsQuery.data.length > 0 && (
           <select
             aria-label="Epic"
             className={selectClasses}
@@ -149,6 +149,24 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
             ))}
           </select>
         )}
+        <select
+          id="task-story-points"
+          aria-label="Story points"
+          className={selectClasses}
+          value={task.storyPoints ?? 0}
+          onChange={(event) =>
+            updateTask.mutate({
+              id: task.id,
+              input: { storyPoints: Number(event.target.value) as StoryPoints },
+            })
+          }
+        >
+          {STORY_POINT_VALUES.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
         <MoveTaskControl task={task} currentBoard={board} workspaceKey={workspaceKey} />
       </div>
 
@@ -202,32 +220,6 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
             + Add description
           </button>
         )}
-      </div>
-
-      <div className="mt-4">
-        <label htmlFor="task-story-points" className="mb-1.5 block text-xs font-medium text-slate-600">
-          Story points
-        </label>
-        <select
-          id="task-story-points"
-          className={selectClasses}
-          value={task.storyPoints ?? ""}
-          onChange={(event) =>
-            updateTask.mutate({
-              id: task.id,
-              input: {
-                storyPoints: event.target.value === "" ? null : (Number(event.target.value) as StoryPoints),
-              },
-            })
-          }
-        >
-          <option value="">None</option>
-          {STORY_POINT_VALUES.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
       </div>
 
       {isTopLevelTask && (

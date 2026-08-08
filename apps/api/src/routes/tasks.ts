@@ -1,9 +1,11 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { ZodError } from "zod";
+import type { MyTicket } from "@teampulse/shared";
 import { createSubtaskSchema, createTaskSchema, taskPrioritySchema, updateTaskSchema } from "@teampulse/shared";
 import { requireAuth } from "../auth/require-auth.js";
 import type { BoardColumnRepository } from "../repositories/board-column-repository.js";
 import type { BoardRepository } from "../repositories/board-repository.js";
+import type { SprintRepository } from "../repositories/sprint-repository.js";
 import type { TaskRepository } from "../repositories/task-repository.js";
 import type { WorkspaceRepository } from "../repositories/workspace-repository.js";
 
@@ -12,10 +14,11 @@ export interface TaskRouteDependencies {
   boardColumnRepository: BoardColumnRepository;
   boardRepository: BoardRepository;
   workspaceRepository: WorkspaceRepository;
+  sprintRepository: SprintRepository;
 }
 
 export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependencies) {
-  const { taskRepository, boardColumnRepository, boardRepository, workspaceRepository } = deps;
+  const { taskRepository, boardColumnRepository, boardRepository, workspaceRepository, sprintRepository } = deps;
 
   app.get("/tasks", async (request, reply) => {
     const query = request.query as {
@@ -79,6 +82,52 @@ export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependenci
       return reply.status(404).send({ error: "Column's board no longer exists" });
     }
     return board;
+  });
+
+  // The home page's "my tickets" list — every task assigned to the caller,
+  // across every workspace, with enough board/workspace/sprint context to
+  // group by workspace then Sprint/Backlog without an N+1 request per task.
+  // assigneeId always comes from the authenticated identity, never a query
+  // param — task assignment isn't workspace-scoped (see .claude/docs/api.md's
+  // Auth section), so this must never let a caller ask for anyone else's.
+  app.get("/tasks/mine", { preHandler: requireAuth }, async (request) => {
+    const tasks = await taskRepository.list({ assigneeId: request.user.id });
+
+    const columnIds = [...new Set(tasks.map((task) => task.columnId).filter((id) => id !== undefined))];
+    const columns = await Promise.all(columnIds.map((id) => boardColumnRepository.get(id)));
+    const boardIdByColumnId = new Map(
+      columns.filter((column) => column !== undefined).map((column) => [column.id, column.boardId]),
+    );
+
+    const boardIds = [...new Set(boardIdByColumnId.values())];
+    const boards = await Promise.all(boardIds.map((id) => boardRepository.get(id)));
+    const boardById = new Map(boards.filter((board) => board !== undefined).map((board) => [board.id, board]));
+
+    const workspaceIds = [...new Set([...boardById.values()].map((board) => board.workspaceId))];
+    const workspaces = await Promise.all(workspaceIds.map((id) => workspaceRepository.get(id)));
+    const workspaceById = new Map(
+      workspaces.filter((workspace) => workspace !== undefined).map((workspace) => [workspace.id, workspace]),
+    );
+
+    const sprintBoardIds = [...boardById.values()].filter((board) => board.type === "sprint").map((b) => b.id);
+    const sprints = await Promise.all(sprintBoardIds.map((id) => sprintRepository.getByBoardId(id)));
+    const sprintByBoardId = new Map(
+      sprints.filter((sprint) => sprint !== undefined).map((sprint) => [sprint.boardId, sprint]),
+    );
+
+    const tickets: MyTicket[] = [];
+    for (const task of tasks) {
+      const boardId = task.columnId ? boardIdByColumnId.get(task.columnId) : undefined;
+      const board = boardId ? boardById.get(boardId) : undefined;
+      const workspace = board ? workspaceById.get(board.workspaceId) : undefined;
+      if (!board || !workspace) {
+        // A columnless task (shouldn't be assignable — epics never have an
+        // assignee) or a dangling reference to an already-deleted board.
+        continue;
+      }
+      tickets.push({ task, board, workspace, sprint: sprintByBoardId.get(board.id) ?? null });
+    }
+    return tickets;
   });
 
   app.post("/tasks", { preHandler: requireAuth }, async (request, reply) => {

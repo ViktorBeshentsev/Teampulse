@@ -39,12 +39,22 @@ const BACKLOG_BOARD: Board = {
   updatedAt: "",
 };
 
+const MAIN_BOARD: Board = {
+  id: "board-main",
+  workspaceId: "ws-1",
+  name: "Main",
+  type: "kanban",
+  position: 1,
+  createdAt: "",
+  updatedAt: "",
+};
+
 const SPRINT_1: Board = {
   id: "board-sprint-1",
   workspaceId: "ws-1",
   name: "Sprint 1",
-  type: "kanban",
-  position: 1,
+  type: "sprint",
+  position: 2,
   createdAt: "",
   updatedAt: "",
 };
@@ -53,8 +63,8 @@ const SPRINT_2: Board = {
   id: "board-sprint-2",
   workspaceId: "ws-1",
   name: "Sprint 2",
-  type: "kanban",
-  position: 2,
+  type: "sprint",
+  position: 3,
   createdAt: "",
   updatedAt: "",
 };
@@ -95,15 +105,19 @@ describe("MoveTaskControl", () => {
     vi.mocked(boardColumnsApi.listBoardColumns).mockReset();
   });
 
-  it("offers the workspace's other kanban boards when the task is on the backlog board", async () => {
+  it("offers only the workspace's real sprint boards when the task is on the backlog board, never a general-purpose kanban board", async () => {
+    // Regression test: a general-purpose "kanban" board like "Main" is never
+    // a valid sprint-move target, even though it's a sibling non-backlog
+    // board in the same workspace — only real "sprint"-type boards qualify.
     vi.mocked(useBoards).mockReturnValue({
-      data: [BACKLOG_BOARD, SPRINT_1, SPRINT_2],
+      data: [BACKLOG_BOARD, MAIN_BOARD, SPRINT_1, SPRINT_2],
     } as ReturnType<typeof useBoards>);
 
     renderControl(BACKLOG_BOARD);
 
     const select = screen.getByLabelText("Move to sprint");
     expect(select).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Main" })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Sprint 1" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Sprint 2" })).toBeInTheDocument();
   });
@@ -131,6 +145,19 @@ describe("MoveTaskControl", () => {
   });
 
   it("offers the workspace's backlog board when the task is on a kanban board", () => {
+    vi.mocked(useBoards).mockReturnValue({
+      data: [BACKLOG_BOARD, MAIN_BOARD],
+    } as ReturnType<typeof useBoards>);
+
+    renderControl(MAIN_BOARD);
+
+    const select = screen.getByLabelText("Move to Backlog");
+    expect(select).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Backlog" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Main" })).not.toBeInTheDocument();
+  });
+
+  it("offers the workspace's backlog board when the task is on a sprint board", () => {
     vi.mocked(useBoards).mockReturnValue({
       data: [BACKLOG_BOARD, SPRINT_1],
     } as ReturnType<typeof useBoards>);

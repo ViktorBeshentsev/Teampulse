@@ -84,13 +84,15 @@ export function computeSprintWindow(sprintIndex: number): SprintWindow {
 }
 
 // The highest sprint index whose start date falls on or before the end of
-// the calendar quarter AFTER the one containing referenceDate — always keep
-// the current quarter and the entirety of the next quarter fully generated,
-// quarter-aligned (a quarter's sprints are always either all present or not
-// yet started, never partially generated). Can be negative if referenceDate
-// is before the epoch — callers treat that as "nothing to generate yet".
+// the calendar quarter containing referenceDate — always keep the current
+// quarter fully generated, quarter-aligned (a quarter's sprints are always
+// either all present or not yet started, never partially generated). Further
+// quarters only ever come from the explicit "+ Add quarter"/"+ Add year"
+// actions (generateNextQuarter/generateNextYear below), never automatically.
+// Can be negative if referenceDate is before the epoch — callers treat that
+// as "nothing to generate yet".
 export function computeTargetSprintIndex(referenceDate: Date): number {
-  return lastSprintIndexOfQuarter(addQuarters(quarterLabelOf(referenceDate), 1));
+  return lastSprintIndexOfQuarter(quarterLabelOf(referenceDate));
 }
 
 // The index of the sprint whose window actually contains referenceDate — the

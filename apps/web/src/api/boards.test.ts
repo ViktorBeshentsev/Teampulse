@@ -31,12 +31,12 @@ describe("createBoard", () => {
     const board = { id: "1", workspaceId: "ws-1", name: "Backlog", position: 1 };
     const fetchMock = mockFetchOnce({ json: async () => board });
 
-    const result = await createBoard("ws-1", { name: "Backlog" });
+    const result = await createBoard("ws-1", { name: "Backlog", type: "backlog" });
 
     expect(fetchMock).toHaveBeenCalledWith("/workspaces/ws-1/boards", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Backlog" }),
+      body: JSON.stringify({ name: "Backlog", type: "backlog" }),
     });
     expect(result).toEqual(board);
   });

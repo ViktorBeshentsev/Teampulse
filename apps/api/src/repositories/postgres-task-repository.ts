@@ -60,6 +60,7 @@ export class PostgresTaskRepository implements TaskRepository {
     if (filters.isEpic !== undefined) conditions.push(eq(tasksTable.isEpic, filters.isEpic));
     if (filters.epicId) conditions.push(eq(tasksTable.epicId, filters.epicId));
     if (filters.parentTaskId) conditions.push(eq(tasksTable.parentTaskId, filters.parentTaskId));
+    if (filters.assigneeId) conditions.push(eq(tasksTable.assigneeId, filters.assigneeId));
 
     const rows = await this.db
       .select()

@@ -72,7 +72,7 @@ describe("CreateSubtaskModal", () => {
         description: undefined,
         assigneeId: undefined,
         priority: "medium",
-        storyPoints: undefined,
+        storyPoints: 0,
       },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );

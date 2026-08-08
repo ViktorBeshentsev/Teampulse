@@ -51,19 +51,19 @@ describe("computeSprintWindow", () => {
 });
 
 describe("computeTargetSprintIndex", () => {
-  it("targets through the end of the quarter after today's, for 2026-08-07 (Q3)", () => {
-    expect(computeTargetSprintIndex(new Date(Date.UTC(2026, 7, 7)))).toBe(25);
+  it("targets through the end of today's own quarter, for 2026-08-07 (Q3)", () => {
+    expect(computeTargetSprintIndex(new Date(Date.UTC(2026, 7, 7)))).toBe(19);
   });
 
-  it("targets through Q1 2026's end when referenceDate is in 2025 Q4", () => {
-    // Q4 2025 -> "next quarter" is Q1 2026, ending 2026-03-31 — sprint 0
-    // (2026-01-05) is the only one that fits (n=6 starts 2026-03-30, still
-    // within Q1's end).
+  it("is negative when referenceDate is in 2025 Q4, entirely before the epoch", () => {
+    // Q4 2025 ends 2025-12-31, five days before the epoch (2026-01-05) — no
+    // lookahead into the next quarter anymore, so this stays negative rather
+    // than bridging into Q1 2026's sprint 0.
     const targetIndex = computeTargetSprintIndex(new Date(Date.UTC(2025, 10, 15)));
-    expect(targetIndex).toBe(6);
+    expect(targetIndex).toBeLessThan(0);
   });
 
-  it("is negative when referenceDate's next-quarter window ends before the epoch", () => {
+  it("is negative when referenceDate's own quarter ends before the epoch", () => {
     expect(computeTargetSprintIndex(new Date(Date.UTC(2025, 5, 1)))).toBeLessThan(0);
   });
 });

@@ -4,7 +4,6 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type { Workspace } from "@teampulse/shared";
 import { useDeleteWorkspace, useWorkspaces } from "../../hooks/useWorkspaces";
 import CreateWorkspaceModal from "../CreateWorkspaceModal";
-import { LAST_WORKSPACE_STORAGE_KEY } from "../../routes/boardStorage";
 import WorkspaceNavTree from "./WorkspaceNavTree";
 
 function Sidebar() {
@@ -35,7 +34,6 @@ function Sidebar() {
     // to leave that board and land on the Overview page below.
     const overviewPath = `/workspace/${encodeURIComponent(workspace.key)}`;
     if (location.pathname === overviewPath) return;
-    localStorage.setItem(LAST_WORKSPACE_STORAGE_KEY, workspace.key);
     navigate(overviewPath);
   };
 
@@ -63,12 +61,19 @@ function Sidebar() {
 
   return (
     <aside className="flex w-56 shrink-0 flex-col bg-ink text-white">
-      <div className="flex items-center gap-2 px-4 py-5">
-        <span className="flex h-8 w-8 items-center justify-center rounded bg-primary font-bold text-white">
+      <button
+        type="button"
+        onClick={() => navigate("/")}
+        className="flex items-center gap-2 px-4 py-5 text-left hover:opacity-90"
+      >
+        <span
+          aria-hidden="true"
+          className="flex h-8 w-8 items-center justify-center rounded bg-primary font-bold text-white"
+        >
           T
         </span>
         <span className="text-lg font-semibold">TeamPulse</span>
-      </div>
+      </button>
 
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
         <span className="text-xs font-semibold uppercase tracking-wide text-white/50">Workspaces</span>

@@ -196,6 +196,12 @@ describe("TaskDetailPanel", () => {
     expect(screen.queryByLabelText("Status")).not.toBeInTheDocument();
   });
 
+  it("hides the status control for a backlog board", () => {
+    renderPanel({ board: { ...BOARD, type: "backlog" } });
+
+    expect(screen.queryByLabelText("Status")).not.toBeInTheDocument();
+  });
+
   it("shows Unassigned as the selected option when there is no assignee", () => {
     renderPanel();
 
@@ -227,13 +233,10 @@ describe("TaskDetailPanel", () => {
     expect(updateTaskMutate).toHaveBeenCalledWith({ id: "1", input: { storyPoints: 3 } });
   });
 
-  it("sends an explicit null to clear story points", async () => {
-    const user = userEvent.setup();
-    renderPanel({ task: { ...baseTask, storyPoints: 5 } });
+  it("defaults story points to 0 when unset", () => {
+    renderPanel();
 
-    await user.selectOptions(screen.getByLabelText("Story points"), "None");
-
-    expect(updateTaskMutate).toHaveBeenCalledWith({ id: "1", input: { storyPoints: null } });
+    expect(screen.getByLabelText("Story points")).toHaveValue("0");
   });
 
   it("reassigns the task via the assignee select", async () => {
@@ -298,6 +301,13 @@ describe("TaskDetailPanel", () => {
 
   it("hides the epic select for a subtask", () => {
     renderPanel({ task: { ...baseTask, parentTaskId: "parent-1" } });
+
+    expect(screen.queryByLabelText("Epic")).not.toBeInTheDocument();
+  });
+
+  it("hides the epic select when the workspace has no epics", () => {
+    vi.mocked(useEpics).mockReturnValue({ data: [] } as ReturnType<typeof useEpics>);
+    renderPanel();
 
     expect(screen.queryByLabelText("Epic")).not.toBeInTheDocument();
   });
