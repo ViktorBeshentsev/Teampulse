@@ -76,7 +76,7 @@ function MoveTaskControl({ task, currentBoard, workspaceKey }: MoveTaskControlPr
     <div className="flex flex-col gap-1">
       <select
         aria-label={label}
-        className="rounded border border-slate-300 px-2 py-1 text-xs focus:border-primary focus:outline-none disabled:opacity-60"
+        className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-ink focus:border-primary focus:outline-none disabled:opacity-60"
         value=""
         disabled={isMoving}
         onChange={(event) => {

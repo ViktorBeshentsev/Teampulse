@@ -2,15 +2,15 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCreateSubtask } from "../hooks/useTasks";
-import { useUsers } from "../hooks/useUsers";
+import { useWorkspaceMembers } from "../hooks/useWorkspaceMembers";
 import CreateSubtaskModal from "./CreateSubtaskModal";
 
 vi.mock("../hooks/useTasks", () => ({
   useCreateSubtask: vi.fn(),
 }));
 
-vi.mock("../hooks/useUsers", () => ({
-  useUsers: vi.fn(),
+vi.mock("../hooks/useWorkspaceMembers", () => ({
+  useWorkspaceMembers: vi.fn(),
 }));
 
 vi.mock("./MarkdownEditor", () => ({
@@ -41,14 +41,14 @@ describe("CreateSubtaskModal", () => {
       mutate,
       isPending: false,
     } as ReturnType<typeof useCreateSubtask>);
-    vi.mocked(useUsers).mockReturnValue({
+    vi.mocked(useWorkspaceMembers).mockReturnValue({
       data: [{ id: "u1", name: "Alice", email: "alice@example.com" }],
-    } as ReturnType<typeof useUsers>);
+    } as ReturnType<typeof useWorkspaceMembers>);
   });
 
   it("does not submit when the title is only whitespace", async () => {
     const user = userEvent.setup();
-    render(<CreateSubtaskModal parentTaskId="task-1" onClose={() => {}} />);
+    render(<CreateSubtaskModal parentTaskId="task-1" workspaceId="ws-1" onClose={() => {}} />);
 
     await user.type(screen.getByLabelText("Title"), "   ");
     await user.click(screen.getByRole("button", { name: "Create" }));
@@ -59,7 +59,7 @@ describe("CreateSubtaskModal", () => {
   it("has no column picker and creates the subtask under the given parent", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
-    render(<CreateSubtaskModal parentTaskId="task-1" onClose={onClose} />);
+    render(<CreateSubtaskModal parentTaskId="task-1" workspaceId="ws-1" onClose={onClose} />);
 
     expect(screen.queryByLabelText("Column")).not.toBeInTheDocument();
 
@@ -84,7 +84,7 @@ describe("CreateSubtaskModal", () => {
 
   it("submits the selected assignee, priority, and story points", async () => {
     const user = userEvent.setup();
-    render(<CreateSubtaskModal parentTaskId="task-1" onClose={() => {}} />);
+    render(<CreateSubtaskModal parentTaskId="task-1" workspaceId="ws-1" onClose={() => {}} />);
 
     await user.type(screen.getByLabelText("Title"), "Subtask");
     await user.selectOptions(screen.getByLabelText("Assignee"), "u1");
@@ -101,7 +101,7 @@ describe("CreateSubtaskModal", () => {
   it("calls onClose when Cancel is clicked", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
-    render(<CreateSubtaskModal parentTaskId="task-1" onClose={onClose} />);
+    render(<CreateSubtaskModal parentTaskId="task-1" workspaceId="ws-1" onClose={onClose} />);
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -114,7 +114,7 @@ describe("CreateSubtaskModal", () => {
       isPending: true,
     } as ReturnType<typeof useCreateSubtask>);
 
-    render(<CreateSubtaskModal parentTaskId="task-1" onClose={() => {}} />);
+    render(<CreateSubtaskModal parentTaskId="task-1" workspaceId="ws-1" onClose={() => {}} />);
 
     expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
   });

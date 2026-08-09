@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from "../hooks/useNotes";
 import { useSubtasks, useTask, useUpdateTask } from "../hooks/useTasks";
 import { useUsers } from "../hooks/useUsers";
+import { useWorkspaceMembers } from "../hooks/useWorkspaceMembers";
 import { useCurrentUser } from "../hooks/useAuth";
 import { useBoards } from "../hooks/useBoards";
 import { useEpics } from "../hooks/useEpics";
@@ -33,8 +34,15 @@ vi.mock("./CreateSubtaskModal", () => ({
   ),
 }));
 
+// NotesSection (rendered for real here, not stubbed) calls useUsers()
+// itself to resolve comment author names — unrelated to the assignee
+// picker below, which now uses the workspace-scoped useWorkspaceMembers.
 vi.mock("../hooks/useUsers", () => ({
   useUsers: vi.fn(),
+}));
+
+vi.mock("../hooks/useWorkspaceMembers", () => ({
+  useWorkspaceMembers: vi.fn(),
 }));
 
 vi.mock("../hooks/useAuth", () => ({
@@ -167,6 +175,7 @@ describe("TaskDetailPanel", () => {
     } as ReturnType<typeof useDeleteNote>);
     vi.mocked(useUpdateTask).mockReturnValue({ mutate: updateTaskMutate } as ReturnType<typeof useUpdateTask>);
     vi.mocked(useUsers).mockReturnValue({ data: USERS } as ReturnType<typeof useUsers>);
+    vi.mocked(useWorkspaceMembers).mockReturnValue({ data: USERS } as ReturnType<typeof useWorkspaceMembers>);
     vi.mocked(useCurrentUser).mockReturnValue({
       data: { id: "u1", name: "Bob", email: "bob@example.com", role: "admin" },
     } as ReturnType<typeof useCurrentUser>);

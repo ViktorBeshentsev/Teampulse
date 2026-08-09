@@ -61,9 +61,9 @@ async function buildApp(taskRepositoryOverride?: TaskRepository) {
   };
 }
 
-// Signs an arbitrary, never-registered sub — only safe for GET /tasks/mine,
-// which never consults userRepository/memberRepository (assignment already
-// implies membership, see tasks.ts). Every other route now resolves
+// Signs an arbitrary sub — only safe for GET /tasks/mine, which never
+// consults userRepository/memberRepository itself (it just matches
+// assigneeId against the caller's own id). Every other route now resolves
 // canAccessWorkspace, so use adminCookies/cookiesForRole for those.
 function rawCookies(app: Awaited<ReturnType<typeof buildApp>>["app"], sub: string) {
   return { token: app.jwt.sign({ sub }) };
@@ -277,8 +277,23 @@ describe("task routes", () => {
   });
 
   describe("GET /tasks/mine", () => {
-    const ME = "10000000-0000-0000-0000-000000000001";
-    const SOMEONE_ELSE = "20000000-0000-0000-0000-000000000002";
+    // assigneeId must reference a real, non-admin member of the task's
+    // workspace (see isAssignableMember in tasks.ts) — these tests need a
+    // real registered+member user in place of a fictitious id.
+    async function registerMember(ctx: Awaited<ReturnType<typeof buildApp>>) {
+      // Ensure an admin already exists first — otherwise this would be the
+      // very first user and get auto-promoted to admin itself (see
+      // user-repository.ts), which would make it indistinguishable from the
+      // adminCookies() caller used to make the assignment below.
+      await adminCookies(ctx);
+      const user = await ctx.userRepository.create({
+        name: "Member",
+        email: `member-${crypto.randomUUID()}@example.com`,
+        passwordHash: "h",
+      });
+      await ctx.memberRepository.addMember(ctx.workspace.id, user.id);
+      return user.id;
+    }
 
     it("returns 401 without authentication", async () => {
       const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine" });
@@ -286,43 +301,47 @@ describe("task routes", () => {
     });
 
     it("returns only tasks assigned to the authenticated caller, each with its board/workspace attached", async () => {
+      const me = await registerMember(ctx);
+      const someoneElse = await registerMember(ctx);
       const mineRes = await ctx.app.inject({
         method: "POST",
         url: "/tasks",
         cookies: await adminCookies(ctx),
-        payload: { title: "Mine", columnId: ctx.columnId, assigneeId: ME },
+        payload: { title: "Mine", columnId: ctx.columnId, assigneeId: me },
       });
       const mine = mineRes.json();
       await ctx.app.inject({
         method: "POST",
         url: "/tasks",
         cookies: await adminCookies(ctx),
-        payload: { title: "Someone else's", columnId: ctx.columnId, assigneeId: SOMEONE_ELSE },
+        payload: { title: "Someone else's", columnId: ctx.columnId, assigneeId: someoneElse },
       });
 
-      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: rawCookies(ctx.app, ME) });
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: rawCookies(ctx.app, me) });
 
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual([{ task: mine, board: ctx.board, workspace: ctx.workspace, sprint: null }]);
     });
 
     it("attaches sprint: null for a ticket on a backlog board", async () => {
+      const me = await registerMember(ctx);
       const backlogBoard = await ctx.boardRepository.create(ctx.workspace.id, { name: "Backlog", type: "backlog" });
       const backlogColumn = await ctx.boardColumnRepository.create(backlogBoard.id, { label: "Backlog" });
       const createRes = await ctx.app.inject({
         method: "POST",
         url: "/tasks",
         cookies: await adminCookies(ctx),
-        payload: { title: "Backlog ticket", columnId: backlogColumn.id, assigneeId: ME },
+        payload: { title: "Backlog ticket", columnId: backlogColumn.id, assigneeId: me },
       });
       const task = createRes.json();
 
-      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: rawCookies(ctx.app, ME) });
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: rawCookies(ctx.app, me) });
 
       expect(res.json()).toEqual([{ task, board: backlogBoard, workspace: ctx.workspace, sprint: null }]);
     });
 
     it("attaches the paired sprint for a ticket on a sprint board", async () => {
+      const me = await registerMember(ctx);
       const sprintBoard = await ctx.boardRepository.create(ctx.workspace.id, { name: "2026Q1S1", type: "sprint" });
       const sprintColumn = await ctx.boardColumnRepository.create(sprintBoard.id, { label: "Todo" });
       const sprint = await ctx.sprintRepository.create({
@@ -339,11 +358,11 @@ describe("task routes", () => {
         method: "POST",
         url: "/tasks",
         cookies: await adminCookies(ctx),
-        payload: { title: "Sprint ticket", columnId: sprintColumn.id, assigneeId: ME },
+        payload: { title: "Sprint ticket", columnId: sprintColumn.id, assigneeId: me },
       });
       const task = createRes.json();
 
-      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: rawCookies(ctx.app, ME) });
+      const res = await ctx.app.inject({ method: "GET", url: "/tasks/mine", cookies: rawCookies(ctx.app, me) });
 
       expect(res.json()).toEqual([{ task, board: sprintBoard, workspace: ctx.workspace, sprint }]);
     });
@@ -1087,8 +1106,26 @@ describe("task routes", () => {
   });
 
   describe("task-assignment side effects", () => {
-    it("grants the assignee workspace membership and creates a task_assigned notification on create", async () => {
-      const assigneeId = "30000000-0000-0000-0000-000000000003";
+    // assigneeId must reference a real, non-admin member of the task's
+    // workspace (see isAssignableMember in tasks.ts) — these tests need a
+    // real registered+member user rather than a fictitious id.
+    async function registerMember(ctx: Awaited<ReturnType<typeof buildApp>>) {
+      // Ensure an admin already exists first — otherwise this would be the
+      // very first user and get auto-promoted to admin itself (see
+      // user-repository.ts), which would make it indistinguishable from the
+      // adminCookies() caller used to make the assignment below.
+      await adminCookies(ctx);
+      const user = await ctx.userRepository.create({
+        name: "Assignee",
+        email: `assignee-${crypto.randomUUID()}@example.com`,
+        passwordHash: "h",
+      });
+      await ctx.memberRepository.addMember(ctx.workspace.id, user.id);
+      return user.id;
+    }
+
+    it("creates a task_assigned notification when assigned to an existing member on create", async () => {
+      const assigneeId = await registerMember(ctx);
 
       const createRes = await ctx.app.inject({
         method: "POST",
@@ -1098,14 +1135,13 @@ describe("task routes", () => {
       });
       const created = createRes.json();
 
-      expect(await ctx.memberRepository.isMember(ctx.workspace.id, assigneeId)).toBe(true);
       const notifications = await ctx.notificationRepository.listUnreadForUser(assigneeId);
       expect(notifications).toHaveLength(1);
       expect(notifications[0]).toMatchObject({ type: "task_assigned", taskId: created.id });
     });
 
-    it("grants the assignee workspace membership and creates a notification when reassigned via PATCH", async () => {
-      const assigneeId = "40000000-0000-0000-0000-000000000004";
+    it("creates a notification when reassigned to an existing member via PATCH", async () => {
+      const assigneeId = await registerMember(ctx);
       const createRes = await ctx.app.inject({
         method: "POST",
         url: "/tasks",
@@ -1121,29 +1157,31 @@ describe("task routes", () => {
         payload: { assigneeId },
       });
 
-      expect(await ctx.memberRepository.isMember(ctx.workspace.id, assigneeId)).toBe(true);
       const notifications = await ctx.notificationRepository.listUnreadForUser(assigneeId);
       expect(notifications).toHaveLength(1);
       expect(notifications[0]).toMatchObject({ type: "task_assigned", taskId: id });
     });
 
-    it("does not self-notify when the caller assigns a task to themselves", async () => {
+    it("does not self-notify, but does succeed, when the caller assigns a task to themselves", async () => {
       const admin = await adminCookies(ctx);
       const [adminUser] = (await ctx.userRepository.list()).filter((user) => user.role === "admin");
 
-      await ctx.app.inject({
+      const res = await ctx.app.inject({
         method: "POST",
         url: "/tasks",
         cookies: admin,
         payload: { title: "Write docs", columnId: ctx.columnId, assigneeId: adminUser.id },
       });
 
+      // Self-assignment always succeeds, even for an admin who is otherwise
+      // never assignable — only being assigned *by someone else* is restricted.
+      expect(res.statusCode).toBe(201);
       const notifications = await ctx.notificationRepository.listUnreadForUser(adminUser.id);
       expect(notifications).toHaveLength(0);
     });
 
-    it("grants the assignee membership when created via a subtask", async () => {
-      const assigneeId = "50000000-0000-0000-0000-000000000005";
+    it("creates a notification for a subtask assigned to an existing member", async () => {
+      const assigneeId = await registerMember(ctx);
       const parentRes = await ctx.app.inject({
         method: "POST",
         url: "/tasks",
@@ -1152,14 +1190,142 @@ describe("task routes", () => {
       });
       const parent = parentRes.json();
 
-      await ctx.app.inject({
+      const subtaskRes = await ctx.app.inject({
         method: "POST",
         url: `/tasks/${parent.id}/subtasks`,
         cookies: await adminCookies(ctx),
         payload: { title: "Subtask", assigneeId },
       });
+      const subtask = subtaskRes.json();
 
-      expect(await ctx.memberRepository.isMember(ctx.workspace.id, assigneeId)).toBe(true);
+      const notifications = await ctx.notificationRepository.listUnreadForUser(assigneeId);
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0]).toMatchObject({ type: "task_assigned", taskId: subtask.id });
+    });
+  });
+
+  describe("assignee validation", () => {
+    async function registerOutsider(ctx: Awaited<ReturnType<typeof buildApp>>) {
+      // Ensure an admin already exists first — otherwise this would be the
+      // very first user and get auto-promoted to admin itself (see
+      // user-repository.ts), which would make it indistinguishable from the
+      // adminCookies() caller used below.
+      await adminCookies(ctx);
+      return ctx.userRepository.create({
+        name: "Outsider",
+        email: `outsider-${crypto.randomUUID()}@example.com`,
+        passwordHash: "h",
+      });
+    }
+
+    it("rejects POST /tasks with an assigneeId that references no user at all", async () => {
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: {
+          title: "Write docs",
+          columnId: ctx.columnId,
+          assigneeId: "60000000-0000-0000-0000-000000000006",
+        },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it("rejects POST /tasks with an assigneeId that is a real user but not a workspace member", async () => {
+      const outsider = await registerOutsider(ctx);
+
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId, assigneeId: outsider.id },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it("rejects POST /tasks with an assigneeId that is an admin (even one who is separately a member)", async () => {
+      await adminCookies(ctx);
+      const otherAdmin = await ctx.userRepository.create({
+        name: "Other Admin",
+        email: `other-admin-${crypto.randomUUID()}@example.com`,
+        passwordHash: "h",
+      });
+      await ctx.userRepository.setRole(otherAdmin.id, "admin");
+      await ctx.memberRepository.addMember(ctx.workspace.id, otherAdmin.id);
+
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId, assigneeId: otherAdmin.id },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it("rejects POST /tasks/:id/subtasks with a non-member assigneeId", async () => {
+      const outsider = await registerOutsider(ctx);
+      const parentRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Parent task", columnId: ctx.columnId },
+      });
+      const parent = parentRes.json();
+
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: `/tasks/${parent.id}/subtasks`,
+        cookies: await adminCookies(ctx),
+        payload: { title: "Subtask", assigneeId: outsider.id },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it("rejects PATCH /tasks/:id reassignment to a non-member", async () => {
+      const outsider = await registerOutsider(ctx);
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId },
+      });
+      const { id } = createRes.json();
+
+      const res = await ctx.app.inject({
+        method: "PATCH",
+        url: `/tasks/${id}`,
+        cookies: await adminCookies(ctx),
+        payload: { assigneeId: outsider.id },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it("still allows unassigning (assigneeId: null) unconditionally", async () => {
+      await adminCookies(ctx);
+      const member = await ctx.userRepository.create({
+        name: "Member",
+        email: `member-${crypto.randomUUID()}@example.com`,
+        passwordHash: "h",
+      });
+      await ctx.memberRepository.addMember(ctx.workspace.id, member.id);
+      const createRes = await ctx.app.inject({
+        method: "POST",
+        url: "/tasks",
+        cookies: await adminCookies(ctx),
+        payload: { title: "Write docs", columnId: ctx.columnId, assigneeId: member.id },
+      });
+      const { id } = createRes.json();
+
+      const res = await ctx.app.inject({
+        method: "PATCH",
+        url: `/tasks/${id}`,
+        cookies: await adminCookies(ctx),
+        payload: { assigneeId: null },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().assigneeId).toBeUndefined();
     });
   });
 });

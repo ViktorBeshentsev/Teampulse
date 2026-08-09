@@ -39,4 +39,12 @@ export class PostgresWorkspaceMemberRepository implements WorkspaceMemberReposit
       .where(eq(workspaceMembersTable.userId, userId));
     return rows.map((row) => row.workspaceId);
   }
+
+  async listUserIdsForWorkspace(workspaceId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ userId: workspaceMembersTable.userId })
+      .from(workspaceMembersTable)
+      .where(eq(workspaceMembersTable.workspaceId, workspaceId));
+    return rows.map((row) => row.userId);
+  }
 }

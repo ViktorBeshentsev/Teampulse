@@ -1,11 +1,16 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCurrentUser } from "../hooks/useAuth";
+import { showToast } from "../lib/toast";
 import AdminRoute from "./AdminRoute";
 
 vi.mock("../hooks/useAuth", () => ({
   useCurrentUser: vi.fn(),
+}));
+
+vi.mock("../lib/toast", () => ({
+  showToast: vi.fn(),
 }));
 
 function renderAt(path: string) {
@@ -22,7 +27,11 @@ function renderAt(path: string) {
 }
 
 describe("AdminRoute", () => {
-  it("redirects to / when the current user is a regular user", () => {
+  beforeEach(() => {
+    vi.mocked(showToast).mockReset();
+  });
+
+  it("redirects to / and shows a toast when the current user is a regular user", () => {
     vi.mocked(useCurrentUser).mockReturnValue({
       data: { id: "1", name: "Bob", email: "bob@example.com", role: "regular" },
     } as ReturnType<typeof useCurrentUser>);
@@ -30,9 +39,10 @@ describe("AdminRoute", () => {
     renderAt("/admin");
 
     expect(screen.getByText("Home page")).toBeInTheDocument();
+    expect(showToast).toHaveBeenCalledWith("Access denied — admin or moderator access required.");
   });
 
-  it("redirects to / when there is no current user", () => {
+  it("redirects to / without a toast when there is no current user", () => {
     vi.mocked(useCurrentUser).mockReturnValue({
       data: undefined,
     } as ReturnType<typeof useCurrentUser>);
@@ -40,6 +50,7 @@ describe("AdminRoute", () => {
     renderAt("/admin");
 
     expect(screen.getByText("Home page")).toBeInTheDocument();
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it("renders the outlet content for an admin", () => {

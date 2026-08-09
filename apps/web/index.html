@@ -3,6 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      This app has no dark theme — without this, a browser on a dark-mode OS
+      auto-darkens native form control internals (input/select backgrounds,
+      text) independently of our own light-theme CSS, which is what made
+      typed input text render white-on-white.
+    -->
+    <meta name="color-scheme" content="light" />
     <title>TeamPulse</title>
   </head>
   <body>

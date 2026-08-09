@@ -114,14 +114,14 @@ function Sidebar() {
                 <button
                   type="button"
                   onClick={() => goToWorkspace(workspace)}
-                  className={`flex flex-1 items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium ${
+                  className={`flex flex-1 items-start gap-3 rounded-md px-3 py-2 text-left text-sm font-medium ${
                     workspace.key === activeWorkspaceKey
                       ? "bg-white/10 text-white"
                       : "text-white/70 hover:bg-white/5 hover:text-white"
                   }`}
                 >
-                  <KanbanSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{workspace.name}</span>
+                  <KanbanSquare className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 break-words">{workspace.name}</span>
                 </button>
                 {isAdmin(currentUser) && (
                   <button

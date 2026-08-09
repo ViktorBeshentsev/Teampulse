@@ -4,11 +4,11 @@ import type { WorkspaceMemberRepository } from "../repositories/workspace-member
 // Only admin bypasses membership entirely (full rights over literally
 // everything — see require-role.ts). A moderator's elevated permissions
 // (board/column/epic/sprint management, inviting others, etc.) only apply
-// inside workspaces they've themselves been invited into or assigned a task
-// in — same membership gate a regular user is under, just with more rights
-// once inside. A regular user needs an explicit membership row (granted by
-// accepting an invitation, or automatically when assigned a task in that
-// workspace — see routes/tasks.ts).
+// inside workspaces they've themselves been invited into — same membership
+// gate a regular user is under, just with more rights once inside. A regular
+// user needs an explicit membership row, granted by accepting an invitation
+// (task assignment requires pre-existing membership rather than granting it
+// — see isAssignableMember in routes/tasks.ts).
 export async function canAccessWorkspace(
   userRepository: UserRepository,
   memberRepository: WorkspaceMemberRepository,

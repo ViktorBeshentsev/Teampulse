@@ -87,4 +87,26 @@ describe("PostgresWorkspaceMemberRepository", () => {
     await expect(repo.removeMember(workspaceId, userId)).resolves.toBeUndefined();
     expect(await repo.isMember(workspaceId, userId)).toBe(false);
   });
+
+  it("returns an empty list for a workspace with no members", async () => {
+    expect(await repo.listUserIdsForWorkspace(workspaceId)).toEqual([]);
+  });
+
+  it("lists every user id who is a member of a workspace", async () => {
+    await repo.addMember(workspaceId, userId);
+    await repo.addMember(workspaceId, otherUserId);
+    await repo.addMember(otherWorkspaceId, userId);
+
+    const ids = await repo.listUserIdsForWorkspace(workspaceId);
+    expect(ids.sort()).toEqual([otherUserId, userId].sort());
+  });
+
+  it("no longer lists a user for a workspace after removeMember", async () => {
+    await repo.addMember(workspaceId, userId);
+    await repo.addMember(workspaceId, otherUserId);
+
+    await repo.removeMember(workspaceId, userId);
+
+    expect(await repo.listUserIdsForWorkspace(workspaceId)).toEqual([otherUserId]);
+  });
 });

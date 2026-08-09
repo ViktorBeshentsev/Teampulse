@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { User } from "@teampulse/shared";
 import { requireAuth } from "../auth/require-auth.js";
 import { requireRole } from "../auth/require-role.js";
 import { accessibleWorkspaceIds, canAccessWorkspace } from "../auth/workspace-access.js";
@@ -52,6 +53,27 @@ export async function workspaceMemberRoutes(
       return allWorkspaces.filter(
         (workspace) => targetSet.has(workspace.id) && (callerSet === undefined || callerSet.has(workspace.id)),
       );
+    },
+  );
+
+  // Powers the assignee picker (TaskDetailPanel/CreateTaskModal/
+  // CreateSubtaskModal) — a task can only be assigned to someone who
+  // already has access to its workspace, so those pickers need "who's in
+  // this workspace" rather than "every user in the system" (GET /users).
+  // Admins are excluded from the result even though they bypass membership
+  // checks everywhere else: they're never a valid assignee.
+  app.get(
+    "/workspaces/:id/members",
+    { preHandler: requireAuth },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const workspace = await workspaceRepository.get(id);
+      if (!workspace || !(await canAccessWorkspace(userRepository, memberRepository, request.user.id, id))) {
+        return reply.status(404).send({ error: "Workspace not found" });
+      }
+      const memberIds = await memberRepository.listUserIdsForWorkspace(id);
+      const members = await Promise.all(memberIds.map((memberId) => userRepository.get(memberId)));
+      return members.filter((user): user is User => user !== undefined && user.role !== "admin");
     },
   );
 }

@@ -12,7 +12,7 @@ import KanbanBoard from "../components/KanbanBoard";
 import BacklogList from "../components/BacklogList";
 import CreateTaskModal from "../components/CreateTaskModal";
 import SprintHeader from "../components/SprintHeader";
-import { sortTasks } from "../sortTasks";
+import { groupSubtasksWithParents, sortTasks } from "../sortTasks";
 
 function BoardPage() {
   const { workspaceKey, boardName } = useParams<{ workspaceKey: string; boardName: string }>();
@@ -31,7 +31,7 @@ function BoardPage() {
   const filteredTasks = tasksQuery.data?.filter((task) =>
     task.title.toLowerCase().includes(titleQuery.trim().toLowerCase()),
   );
-  const sortedTasks = filteredTasks && sortTasks(filteredTasks, sortOption);
+  const sortedTasks = filteredTasks && groupSubtasksWithParents(sortTasks(filteredTasks, sortOption));
 
   if (!workspaceKey || !boardName) {
     return null;
@@ -90,7 +90,11 @@ function BoardPage() {
       )}
 
       {isModalOpen && columnsQuery.data && (
-        <CreateTaskModal columns={columnsQuery.data} onClose={() => setIsModalOpen(false)} />
+        <CreateTaskModal
+          columns={columnsQuery.data}
+          workspaceId={workspace.id}
+          onClose={() => setIsModalOpen(false)}
+        />
       )}
     </div>
   );

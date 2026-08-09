@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useInviteToWorkspace, useRevokeWorkspaceAccess, useUserWorkspaces } from "../hooks/useInvitations";
 import { useWorkspaces } from "../hooks/useWorkspaces";
+import { showToast } from "../lib/toast";
 import ManageWorkspaceAccessModal from "./ManageWorkspaceAccessModal";
 
 vi.mock("../hooks/useInvitations", () => ({
@@ -12,6 +13,9 @@ vi.mock("../hooks/useInvitations", () => ({
 }));
 vi.mock("../hooks/useWorkspaces", () => ({
   useWorkspaces: vi.fn(),
+}));
+vi.mock("../lib/toast", () => ({
+  showToast: vi.fn(),
 }));
 
 const USER = { id: "u-1", name: "Bob", email: "bob@example.com", createdAt: "", role: "regular" as const };
@@ -25,6 +29,7 @@ describe("ManageWorkspaceAccessModal", () => {
   beforeEach(() => {
     inviteMutateAsync.mockReset();
     revokeMutate.mockReset();
+    vi.mocked(showToast).mockReset();
     vi.mocked(useInviteToWorkspace).mockReturnValue({
       mutateAsync: inviteMutateAsync,
       isPending: false,
@@ -75,10 +80,11 @@ describe("ManageWorkspaceAccessModal", () => {
     expect(screen.getByRole("button", { name: "Send invites" })).not.toBeDisabled();
   });
 
-  it("sends one invite per checked workspace", async () => {
+  it("sends one invite per checked workspace, then closes and shows a success toast", async () => {
     inviteMutateAsync.mockResolvedValue(undefined);
+    const onClose = vi.fn();
     const user = userEvent.setup();
-    render(<ManageWorkspaceAccessModal user={USER} onClose={() => {}} />);
+    render(<ManageWorkspaceAccessModal user={USER} onClose={onClose} />);
 
     await user.click(screen.getByRole("checkbox", { name: "TeamPulse" }));
     await user.click(screen.getByRole("checkbox", { name: "Marketing" }));
@@ -86,14 +92,17 @@ describe("ManageWorkspaceAccessModal", () => {
 
     expect(inviteMutateAsync).toHaveBeenCalledWith({ workspaceId: "w-1", input: { userId: "u-1" } });
     expect(inviteMutateAsync).toHaveBeenCalledWith({ workspaceId: "w-2", input: { userId: "u-1" } });
+    expect(showToast).toHaveBeenCalledWith("Invites sent successfully.");
+    expect(onClose).toHaveBeenCalled();
   });
 
-  it("shows a per-workspace error without blocking the other invites", async () => {
+  it("shows a per-workspace error without blocking the other invites, and keeps the modal open", async () => {
     inviteMutateAsync.mockImplementation((args: { workspaceId: string }) =>
       args.workspaceId === "w-1" ? Promise.reject(new Error("409")) : Promise.resolve(undefined),
     );
+    const onClose = vi.fn();
     const user = userEvent.setup();
-    render(<ManageWorkspaceAccessModal user={USER} onClose={() => {}} />);
+    render(<ManageWorkspaceAccessModal user={USER} onClose={onClose} />);
 
     await user.click(screen.getByRole("checkbox", { name: "TeamPulse" }));
     await user.click(screen.getByRole("checkbox", { name: "Marketing" }));
@@ -101,6 +110,8 @@ describe("ManageWorkspaceAccessModal", () => {
 
     expect(inviteMutateAsync).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Already a member, or already invited.")).toBeInTheDocument();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("calls the revoke mutation with the workspace and user id", async () => {

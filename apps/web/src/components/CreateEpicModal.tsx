@@ -28,7 +28,8 @@ function CreateEpicModal({ workspaceId, onClose }: CreateEpicModalProps) {
     );
   };
 
-  const inputClasses = "rounded border border-slate-300 px-2 py-1.5 text-sm focus:border-primary focus:outline-none";
+  const inputClasses =
+    "rounded border border-slate-300 bg-white px-2 py-1.5 text-sm text-ink focus:border-primary focus:outline-none";
 
   return (
     <Modal onClose={onClose}>

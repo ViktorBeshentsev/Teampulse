@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { User } from "@teampulse/shared";
 import { useInviteToWorkspace, useRevokeWorkspaceAccess, useUserWorkspaces } from "../hooks/useInvitations";
 import { useWorkspaces } from "../hooks/useWorkspaces";
+import { showToast } from "../lib/toast";
 import Modal from "./Modal";
 
 interface ManageWorkspaceAccessModalProps {
@@ -52,6 +53,11 @@ function ManageWorkspaceAccessModal({ user, onClose }: ManageWorkspaceAccessModa
       }
     }
     setIsSending(false);
+    if (Object.keys(failures).length === 0) {
+      showToast("Invites sent successfully.");
+      onClose();
+      return;
+    }
     setInviteErrors(failures);
     setSelectedIds(new Set());
   }

@@ -186,4 +186,80 @@ describe("workspace member routes", () => {
       expect(res.json()).toEqual([]);
     });
   });
+
+  describe("GET /workspaces/:id/members", () => {
+    it("returns 401 without authentication", async () => {
+      const res = await ctx.app.inject({ method: "GET", url: `/workspaces/${ctx.workspaceA.id}/members` });
+      expect(res.statusCode).toBe(401);
+    });
+
+    it("returns 404 for a caller who isn't a member of the workspace", async () => {
+      const { cookies } = await cookiesForRole(ctx, "regular");
+
+      const res = await ctx.app.inject({
+        method: "GET",
+        url: `/workspaces/${ctx.workspaceA.id}/members`,
+        cookies,
+      });
+
+      expect(res.statusCode).toBe(404);
+    });
+
+    it("returns 404 for a moderator who isn't a member of the workspace", async () => {
+      const moderator = await cookiesForRole(ctx, "moderator");
+
+      const res = await ctx.app.inject({
+        method: "GET",
+        url: `/workspaces/${ctx.workspaceA.id}/members`,
+        cookies: moderator.cookies,
+      });
+
+      expect(res.statusCode).toBe(404);
+    });
+
+    it("returns 404 for a workspace that doesn't exist", async () => {
+      const res = await ctx.app.inject({
+        method: "GET",
+        url: "/workspaces/00000000-0000-0000-0000-000000000000/members",
+        cookies: await adminCookies(ctx),
+      });
+
+      expect(res.statusCode).toBe(404);
+    });
+
+    it("lets a member see the workspace's member list, excluding any admin members", async () => {
+      const { userId } = await cookiesForRole(ctx, "regular");
+      await ctx.memberRepository.addMember(ctx.workspaceA.id, userId);
+      const other = await cookiesForRole(ctx, "moderator");
+      await ctx.memberRepository.addMember(ctx.workspaceA.id, other.userId);
+      const admin = await adminCookies(ctx);
+      const adminUser = (await ctx.userRepository.list()).find((user) => user.role === "admin");
+      await ctx.memberRepository.addMember(ctx.workspaceA.id, adminUser!.id);
+
+      const res = await ctx.app.inject({
+        method: "GET",
+        url: `/workspaces/${ctx.workspaceA.id}/members`,
+        cookies: admin,
+      });
+
+      expect(res.statusCode).toBe(200);
+      const ids = res.json().map((user: { id: string }) => user.id);
+      expect(ids.sort()).toEqual([other.userId, userId].sort());
+    });
+
+    it("lets an admin view any workspace's members regardless of their own membership", async () => {
+      const { userId } = await cookiesForRole(ctx, "regular");
+      await ctx.memberRepository.addMember(ctx.workspaceB.id, userId);
+
+      const res = await ctx.app.inject({
+        method: "GET",
+        url: `/workspaces/${ctx.workspaceB.id}/members`,
+        cookies: await adminCookies(ctx),
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toHaveLength(1);
+      expect(res.json()[0].id).toBe(userId);
+    });
+  });
 });

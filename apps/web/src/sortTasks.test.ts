@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "@teampulse/shared";
-import { sortTasks } from "./sortTasks";
+import { groupSubtasksWithParents, sortTasks } from "./sortTasks";
 
 function makeTask(overrides: Partial<Task>): Task {
   return {
@@ -54,5 +54,43 @@ describe("sortTasks", () => {
     ];
 
     expect(sortTasks(tasks, "priority").map((t) => t.id)).toEqual(["1", "2"]);
+  });
+});
+
+describe("groupSubtasksWithParents", () => {
+  it("moves a subtask to immediately follow its parent, regardless of where the sort put it", () => {
+    const parent = makeTask({ id: "parent", title: "Zebra parent", priority: "low" });
+    const subtask = makeTask({ id: "child", title: "Apple subtask", parentTaskId: "parent", priority: "urgent" });
+    const other = makeTask({ id: "other", title: "Middle task", priority: "medium" });
+
+    // Sorted by priority, the subtask (urgent) would otherwise land first,
+    // and the low-priority parent last — grouping must undo that split.
+    const sorted = sortTasks([parent, subtask, other], "priority");
+    expect(sorted.map((t) => t.id)).toEqual(["child", "other", "parent"]);
+
+    expect(groupSubtasksWithParents(sorted).map((t) => t.id)).toEqual(["other", "parent", "child"]);
+  });
+
+  it("keeps multiple subtasks of the same parent adjacent, in their sorted relative order", () => {
+    const parent = makeTask({ id: "parent", title: "Parent" });
+    const childA = makeTask({ id: "childA", title: "B subtask", parentTaskId: "parent" });
+    const childB = makeTask({ id: "childB", title: "A subtask", parentTaskId: "parent" });
+
+    const sorted = sortTasks([parent, childA, childB], "title");
+    expect(groupSubtasksWithParents(sorted).map((t) => t.id)).toEqual(["parent", "childB", "childA"]);
+  });
+
+  it("leaves a subtask in its sorted position when its parent isn't in the list", () => {
+    const subtask = makeTask({ id: "child", title: "Orphaned subtask", parentTaskId: "missing-parent" });
+    const other = makeTask({ id: "other", title: "Zzz other" });
+
+    const sorted = sortTasks([other, subtask], "title");
+    expect(groupSubtasksWithParents(sorted).map((t) => t.id)).toEqual(sorted.map((t) => t.id));
+  });
+
+  it("is a no-op for a list with no subtasks", () => {
+    const tasks = [makeTask({ id: "1" }), makeTask({ id: "2" })];
+
+    expect(groupSubtasksWithParents(tasks).map((t) => t.id)).toEqual(["1", "2"]);
   });
 });

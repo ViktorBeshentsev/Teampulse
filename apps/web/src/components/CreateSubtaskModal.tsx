@@ -3,27 +3,28 @@ import type { FormEvent } from "react";
 import { STORY_POINT_VALUES, TASK_PRIORITIES } from "@teampulse/shared";
 import type { StoryPoints, TaskPriority } from "@teampulse/shared";
 import { useCreateSubtask } from "../hooks/useTasks";
-import { useUsers } from "../hooks/useUsers";
+import { useWorkspaceMembers } from "../hooks/useWorkspaceMembers";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
 import MarkdownEditor from "./MarkdownEditor";
 import Modal from "./Modal";
 
 interface CreateSubtaskModalProps {
   parentTaskId: string;
+  workspaceId: string;
   onClose: () => void;
 }
 
 // Near-identical to CreateTaskModal, minus the column picker entirely — a
 // subtask defaults to its parent's own column server-side when none is
 // given (see POST /tasks/:id/subtasks), so this form never needs one.
-function CreateSubtaskModal({ parentTaskId, onClose }: CreateSubtaskModalProps) {
+function CreateSubtaskModal({ parentTaskId, workspaceId, onClose }: CreateSubtaskModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const [storyPoints, setStoryPoints] = useState<StoryPoints>(0);
   const createSubtask = useCreateSubtask(parentTaskId);
-  const usersQuery = useUsers();
+  const membersQuery = useWorkspaceMembers(workspaceId);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -42,7 +43,8 @@ function CreateSubtaskModal({ parentTaskId, onClose }: CreateSubtaskModalProps) 
     );
   };
 
-  const inputClasses = "rounded border border-slate-300 px-2 py-1.5 text-sm focus:border-primary focus:outline-none";
+  const inputClasses =
+    "rounded border border-slate-300 bg-white px-2 py-1.5 text-sm text-ink focus:border-primary focus:outline-none";
 
   return (
     <Modal onClose={onClose}>
@@ -74,7 +76,7 @@ function CreateSubtaskModal({ parentTaskId, onClose }: CreateSubtaskModalProps) 
           onChange={(event) => setAssigneeId(event.target.value)}
         >
           <option value="">Unassigned</option>
-          {usersQuery.data?.map((user) => (
+          {membersQuery.data?.map((user) => (
             <option key={user.id} value={user.id}>
               {user.name}
             </option>

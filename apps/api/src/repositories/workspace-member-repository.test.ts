@@ -61,4 +61,29 @@ describe("InMemoryWorkspaceMemberRepository", () => {
     await expect(repo.removeMember(WORKSPACE_ID, USER_ID)).resolves.toBeUndefined();
     expect(await repo.isMember(WORKSPACE_ID, USER_ID)).toBe(false);
   });
+
+  it("returns an empty list for a workspace with no members", async () => {
+    const repo = new InMemoryWorkspaceMemberRepository();
+    expect(await repo.listUserIdsForWorkspace(WORKSPACE_ID)).toEqual([]);
+  });
+
+  it("lists every user id who is a member of a workspace", async () => {
+    const repo = new InMemoryWorkspaceMemberRepository();
+    await repo.addMember(WORKSPACE_ID, USER_ID);
+    await repo.addMember(WORKSPACE_ID, OTHER_USER_ID);
+    await repo.addMember(OTHER_WORKSPACE_ID, USER_ID);
+
+    const ids = await repo.listUserIdsForWorkspace(WORKSPACE_ID);
+    expect(ids.sort()).toEqual([OTHER_USER_ID, USER_ID].sort());
+  });
+
+  it("no longer lists a user for a workspace after removeMember", async () => {
+    const repo = new InMemoryWorkspaceMemberRepository();
+    await repo.addMember(WORKSPACE_ID, USER_ID);
+    await repo.addMember(WORKSPACE_ID, OTHER_USER_ID);
+
+    await repo.removeMember(WORKSPACE_ID, USER_ID);
+
+    expect(await repo.listUserIdsForWorkspace(WORKSPACE_ID)).toEqual([OTHER_USER_ID]);
+  });
 });

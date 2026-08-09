@@ -44,7 +44,7 @@ function AdminPage() {
         placeholder="Search by name, email, or id…"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        className="w-full max-w-sm rounded border border-slate-300 px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+        className="w-full max-w-sm rounded border border-slate-300 bg-white px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none"
       />
 
       {usersQuery.isLoading && <p className="text-sm text-slate-500">Loading users…</p>}
@@ -64,7 +64,7 @@ function AdminPage() {
                 {canEditThisRole ? (
                   <select
                     aria-label={`Role for ${user.name}`}
-                    className="rounded border border-slate-300 px-2 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded border border-slate-300 bg-white px-2 py-1 text-sm text-ink disabled:cursor-not-allowed disabled:opacity-50"
                     value={user.role}
                     disabled={updateUserRole.isPending}
                     onChange={(event) =>

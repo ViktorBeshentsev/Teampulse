@@ -6,7 +6,7 @@ import { registerSchema } from "@teampulse/shared";
 import { useRegister } from "../hooks/useAuth";
 
 const inputClasses =
-  "rounded border border-slate-300 px-2 py-1.5 text-sm focus:border-primary focus:outline-none";
+  "rounded border border-slate-300 bg-white px-2 py-1.5 text-sm text-ink focus:border-primary focus:outline-none";
 
 function Register() {
   const [name, setName] = useState("");

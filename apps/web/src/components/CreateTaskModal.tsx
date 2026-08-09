@@ -3,24 +3,25 @@ import type { FormEvent } from "react";
 import { STORY_POINT_VALUES, TASK_PRIORITIES } from "@teampulse/shared";
 import type { BoardColumn, StoryPoints, TaskPriority } from "@teampulse/shared";
 import { useCreateTask } from "../hooks/useTasks";
-import { useUsers } from "../hooks/useUsers";
+import { useWorkspaceMembers } from "../hooks/useWorkspaceMembers";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
 import MarkdownEditor from "./MarkdownEditor";
 import Modal from "./Modal";
 
 interface CreateTaskModalProps {
   columns: BoardColumn[];
+  workspaceId: string;
   onClose: () => void;
 }
 
-function CreateTaskModal({ columns, onClose }: CreateTaskModalProps) {
+function CreateTaskModal({ columns, workspaceId, onClose }: CreateTaskModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const [storyPoints, setStoryPoints] = useState<StoryPoints>(0);
   const createTask = useCreateTask();
-  const usersQuery = useUsers();
+  const membersQuery = useWorkspaceMembers(workspaceId);
 
   // A new ticket always lands in the board's first column (Todo for a Kanban
   // board, the sole implicit column for a Backlog board) — there's no column
@@ -46,7 +47,8 @@ function CreateTaskModal({ columns, onClose }: CreateTaskModalProps) {
     );
   };
 
-  const inputClasses = "rounded border border-slate-300 px-2 py-1.5 text-sm focus:border-primary focus:outline-none";
+  const inputClasses =
+    "rounded border border-slate-300 bg-white px-2 py-1.5 text-sm text-ink focus:border-primary focus:outline-none";
 
   return (
     <Modal onClose={onClose}>
@@ -82,7 +84,7 @@ function CreateTaskModal({ columns, onClose }: CreateTaskModalProps) {
           onChange={(event) => setAssigneeId(event.target.value)}
         >
           <option value="">Unassigned</option>
-          {usersQuery.data?.map((user) => (
+          {membersQuery.data?.map((user) => (
             <option key={user.id} value={user.id}>
               {user.name}
             </option>

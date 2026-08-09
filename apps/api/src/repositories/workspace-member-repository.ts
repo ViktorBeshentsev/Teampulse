@@ -5,6 +5,7 @@ export interface WorkspaceMemberRepository {
   // addMember — the caller never needs to check membership first.
   removeMember(workspaceId: string, userId: string): Promise<void>;
   listWorkspaceIdsForUser(userId: string): Promise<string[]>;
+  listUserIdsForWorkspace(workspaceId: string): Promise<string[]>;
 }
 
 export class InMemoryWorkspaceMemberRepository implements WorkspaceMemberRepository {
@@ -33,5 +34,11 @@ export class InMemoryWorkspaceMemberRepository implements WorkspaceMemberReposit
     return [...this.memberships]
       .filter((key) => key.endsWith(`:${userId}`))
       .map((key) => key.slice(0, -(userId.length + 1)));
+  }
+
+  async listUserIdsForWorkspace(workspaceId: string): Promise<string[]> {
+    return [...this.memberships]
+      .filter((key) => key.startsWith(`${workspaceId}:`))
+      .map((key) => key.slice(workspaceId.length + 1));
   }
 }

@@ -9,7 +9,7 @@ function SortSelect({ value, onChange }: SortSelectProps) {
   return (
     <select
       aria-label="Sort by"
-      className="rounded border border-slate-300 px-2 py-1 text-sm focus:border-primary focus:outline-none"
+      className="rounded border border-slate-300 bg-white px-2 py-1 text-sm text-ink focus:border-primary focus:outline-none"
       value={value}
       onChange={(event) => onChange(event.target.value as SortOption)}
     >

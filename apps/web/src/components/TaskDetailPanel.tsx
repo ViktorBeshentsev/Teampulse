@@ -6,7 +6,7 @@ import { STORY_POINT_VALUES, TASK_PRIORITIES } from "@teampulse/shared";
 import type { Board, BoardColumn, StoryPoints, Task, TaskPriority } from "@teampulse/shared";
 import { useCurrentUser } from "../hooks/useAuth";
 import { useSubtasks, useTask, useUpdateTask } from "../hooks/useTasks";
-import { useUsers } from "../hooks/useUsers";
+import { useWorkspaceMembers } from "../hooks/useWorkspaceMembers";
 import { useEpics } from "../hooks/useEpics";
 import { canManage } from "../lib/roles";
 import { PRIORITY_BADGE_CLASSES } from "../priorityColors";
@@ -25,13 +25,13 @@ interface TaskDetailPanelProps {
 }
 
 const selectClasses =
-  "rounded border border-slate-300 px-2 py-1 text-xs focus:border-primary focus:outline-none";
+  "rounded border border-slate-300 bg-white px-2 py-1 text-xs text-ink focus:border-primary focus:outline-none";
 
 function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDetailPanelProps) {
   const navigate = useNavigate();
   const { data: currentUser } = useCurrentUser();
   const updateTask = useUpdateTask();
-  const usersQuery = useUsers();
+  const membersQuery = useWorkspaceMembers(task.workspaceId);
   const epicsQuery = useEpics(task.workspaceId);
   const parentQuery = useTask(task.parentTaskId);
   const subtasksQuery = useSubtasks(task.id);
@@ -132,7 +132,7 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
             }
           >
             <option value="">Unassigned</option>
-            {usersQuery.data?.map((user) => (
+            {membersQuery.data?.map((user) => (
               <option key={user.id} value={user.id}>
                 {user.name}
               </option>
@@ -280,7 +280,11 @@ function TaskDetailPanel({ task, columns, board, workspaceKey, onBack }: TaskDet
       </div>
 
       {isSubtaskModalOpen && (
-        <CreateSubtaskModal parentTaskId={task.id} onClose={() => setIsSubtaskModalOpen(false)} />
+        <CreateSubtaskModal
+          parentTaskId={task.id}
+          workspaceId={task.workspaceId}
+          onClose={() => setIsSubtaskModalOpen(false)}
+        />
       )}
     </div>
   );

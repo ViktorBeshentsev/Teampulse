@@ -15,7 +15,7 @@ function TaskSearchInput({ value, onChange }: TaskSearchInputProps) {
         placeholder="Search tasks…"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="rounded-full border border-slate-300 py-1.5 pl-8 pr-3 text-sm focus:border-primary focus:outline-none"
+        className="rounded-full border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-sm text-ink focus:border-primary focus:outline-none"
       />
     </div>
   );

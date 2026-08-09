@@ -4,5 +4,8 @@
 
 @layer base {
   html, body, #root { height: 100%; }
+  /* Same reasoning as index.html's color-scheme meta tag: this app is
+     light-only, so pin it here too in case the meta tag isn't honored. */
+  :root { color-scheme: light; }
   body { @apply m-0 bg-slate-50 text-ink antialiased; }
 }

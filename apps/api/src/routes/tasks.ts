@@ -37,16 +37,33 @@ export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependenci
     notificationRepository,
   } = deps;
 
-  // Assigning a task to someone auto-grants them workspace membership (so a
-  // direct assignment never needs a separate invite — see
-  // .claude/docs/api.md's Authorization section) and fires a notification.
-  // Skipped when the assignee is the caller themselves (no self-notify) or
-  // unchanged from before (update only).
-  async function notifyNewAssignee(workspaceId: string, taskId: string, assigneeId: string, callerId: string) {
+  // A task's assigneeId must reference a real, non-admin user who is already
+  // a member of the task's own workspace — admins are pure overseers and are
+  // never assignable, and assignment no longer implicitly grants membership
+  // (see notifyNewAssignee below), so the assignee must already be a member
+  // via a prior invitation or assignment. Self-assignment is always allowed
+  // regardless of role/membership — only being assigned *by someone else* is
+  // restricted for admins.
+  async function isAssignableMember(workspaceId: string, assigneeId: string, callerId: string): Promise<boolean> {
+    if (assigneeId === callerId) {
+      return true;
+    }
+    const user = await userRepository.get(assigneeId);
+    if (!user || user.role === "admin") {
+      return false;
+    }
+    return memberRepository.isMember(workspaceId, assigneeId);
+  }
+
+  // Notifies the assignee they've been handed a task. No longer grants
+  // membership as a side effect — isAssignableMember (above) now requires
+  // the assignee to already be a member before a task can be assigned to
+  // them at all, so this only ever fires for someone who's already in.
+  // Skipped when the assignee is the caller themselves (no self-notify).
+  async function notifyNewAssignee(taskId: string, assigneeId: string, callerId: string) {
     if (assigneeId === callerId) {
       return;
     }
-    await memberRepository.addMember(workspaceId, assigneeId);
     await notificationRepository.create({ userId: assigneeId, type: "task_assigned", taskId });
   }
 
@@ -208,6 +225,9 @@ export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependenci
       if (!(await canAccessWorkspace(userRepository, memberRepository, request.user.id, board.workspaceId))) {
         return reply.status(400).send({ error: "Column's board no longer exists" });
       }
+      if (input.assigneeId && !(await isAssignableMember(board.workspaceId, input.assigneeId, request.user.id))) {
+        return reply.status(400).send({ error: "assigneeId must be an existing, non-admin member of this workspace" });
+      }
       const reserved = await workspaceRepository.reserveNextTicketNumber(board.workspaceId);
       if (!reserved) {
         return reply.status(400).send({ error: "Board's workspace no longer exists" });
@@ -215,7 +235,7 @@ export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependenci
       const key = `${reserved.workspaceKey}-${reserved.number}`;
       const task = await taskRepository.create({ ...input, workspaceId: board.workspaceId, key });
       if (task.assigneeId) {
-        await notifyNewAssignee(task.workspaceId, task.id, task.assigneeId, request.user.id);
+        await notifyNewAssignee(task.id, task.assigneeId, request.user.id);
       }
       return reply.status(201).send(task);
     } catch (error) {
@@ -253,6 +273,9 @@ export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependenci
       if (!board || board.workspaceId !== parent.workspaceId) {
         return reply.status(400).send({ error: "columnId must belong to the parent task's own workspace" });
       }
+      if (input.assigneeId && !(await isAssignableMember(parent.workspaceId, input.assigneeId, request.user.id))) {
+        return reply.status(400).send({ error: "assigneeId must be an existing, non-admin member of this workspace" });
+      }
       const reserved = await workspaceRepository.reserveNextTicketNumber(parent.workspaceId);
       if (!reserved) {
         return reply.status(400).send({ error: "Workspace no longer exists" });
@@ -266,7 +289,7 @@ export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependenci
         parentTaskId: parent.id,
       });
       if (subtask.assigneeId) {
-        await notifyNewAssignee(subtask.workspaceId, subtask.id, subtask.assigneeId, request.user.id);
+        await notifyNewAssignee(subtask.id, subtask.assigneeId, request.user.id);
       }
       return reply.status(201).send(subtask);
     } catch (error) {
@@ -313,6 +336,12 @@ export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependenci
           return reply.status(400).send({ error: "columnId must belong to the task's own workspace" });
         }
       }
+      if (
+        input.assigneeId &&
+        !(await isAssignableMember(existingTask.workspaceId, input.assigneeId, request.user.id))
+      ) {
+        return reply.status(400).send({ error: "assigneeId must be an existing, non-admin member of this workspace" });
+      }
       const task = await taskRepository.update(id, input);
       if (!task) {
         return reply.status(404).send({ error: "Task not found" });
@@ -322,7 +351,7 @@ export async function taskRoutes(app: FastifyInstance, deps: TaskRouteDependenci
         input.assigneeId !== existingTask.assigneeId &&
         input.assigneeId === task.assigneeId
       ) {
-        await notifyNewAssignee(task.workspaceId, task.id, input.assigneeId, request.user.id);
+        await notifyNewAssignee(task.id, input.assigneeId, request.user.id);
       }
       return task;
     } catch (error) {
