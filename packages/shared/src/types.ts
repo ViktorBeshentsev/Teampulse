@@ -188,3 +188,48 @@ export interface TaskAssignedNotification {
 }
 
 export type Notification = WorkspaceInvitationNotification | TaskAssignedNotification;
+
+// Analytics — a read-only, derived aggregate never sent as input, returned
+// only by GET /workspaces/:workspaceId/analytics. Epics are excluded from
+// every field below: they have no story points and no real column, so they'd
+// distort every metric.
+export interface AnalyticsStatusCount {
+  status: TaskStatus;
+  label: string;
+  taskCount: number;
+}
+
+export interface AnalyticsAssigneeBreakdown {
+  // null = the "Unassigned" bucket.
+  assigneeId: string | null;
+  assigneeName: string;
+  taskCount: number;
+  storyPoints: number;
+}
+
+export interface AnalyticsSprintPoints {
+  sprintId: string;
+  sprintCode: string;
+  // For chronological ordering on the trend chart.
+  sprintIndex: number;
+  totalStoryPoints: number;
+}
+
+export interface AnalyticsLeadTime {
+  // Average hours from a task first entering a "ToDo"-equivalent column to
+  // first entering a "Done"-equivalent column afterward. null when
+  // sampleSize is 0 (no task has completed that transition yet).
+  averageLeadTimeHours: number | null;
+  sampleSize: number;
+}
+
+export interface AnalyticsData {
+  workspaceId: string;
+  generatedAt: string;
+  // Always all of TASK_STATUSES, zero-filled.
+  statusCounts: AnalyticsStatusCount[];
+  byAssignee: AnalyticsAssigneeBreakdown[];
+  // Ordered by sprintIndex.
+  sprintPoints: AnalyticsSprintPoints[];
+  leadTime: AnalyticsLeadTime;
+}

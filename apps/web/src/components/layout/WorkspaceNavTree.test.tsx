@@ -35,6 +35,7 @@ function renderTree() {
         <Routes>
           <Route path="/" element={<WorkspaceNavTree workspaceId="ws-1" workspaceKey="TP" />} />
           <Route path="/workspace/:workspaceKey/epics" element={<RouteMarker />} />
+          <Route path="/workspace/:workspaceKey/analytics" element={<RouteMarker />} />
           <Route path="/workspace/:workspaceKey/board/:boardName" element={<RouteMarker />} />
         </Routes>
       </MemoryRouter>
@@ -82,6 +83,15 @@ describe("WorkspaceNavTree", () => {
     renderTree();
 
     await user.click(screen.getByRole("button", { name: "Epics" }));
+
+    await screen.findByText("Landed on epics for: TP");
+  });
+
+  it("navigates to the workspace's analytics page when Analytics is clicked", async () => {
+    const user = userEvent.setup();
+    renderTree();
+
+    await user.click(screen.getByRole("button", { name: "Analytics" }));
 
     await screen.findByText("Landed on epics for: TP");
   });

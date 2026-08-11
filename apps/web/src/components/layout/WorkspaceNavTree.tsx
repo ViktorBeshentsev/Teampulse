@@ -11,11 +11,11 @@ interface WorkspaceNavTreeProps {
   workspaceKey: string;
 }
 
-// Rendered under a workspace row in Sidebar.tsx when it's expanded — three
-// sibling entries: "Epics" (a plain navigation link), "Sprints" (its own
-// expand/collapse, revealing SprintTree), and "Backlog" — always shown, even
-// for a pre-existing workspace from before auto-provisioning shipped that
-// doesn't have one yet: clicking it then creates the board first and
+// Rendered under a workspace row in Sidebar.tsx when it's expanded — sibling
+// entries: "Epics" and "Analytics" (plain navigation links), "Sprints" (its
+// own expand/collapse, revealing SprintTree), and "Backlog" — always shown,
+// even for a pre-existing workspace from before auto-provisioning shipped
+// that doesn't have one yet: clicking it then creates the board first and
 // navigates once it's ready, rather than the link simply not existing. Board
 // creation is admin/moderator-only (see apps/api/src/routes/boards.ts), so a
 // regular user clicking a not-yet-created Backlog just does nothing.
@@ -49,6 +49,13 @@ function WorkspaceNavTree({ workspaceId, workspaceKey }: WorkspaceNavTreeProps) 
         className="rounded px-2 py-1 text-left text-xs font-medium text-white/60 hover:bg-white/5 hover:text-white"
       >
         Epics
+      </button>
+      <button
+        type="button"
+        onClick={() => navigate(`/workspace/${encodeURIComponent(workspaceKey)}/analytics`)}
+        className="rounded px-2 py-1 text-left text-xs font-medium text-white/60 hover:bg-white/5 hover:text-white"
+      >
+        Analytics
       </button>
       <button
         type="button"

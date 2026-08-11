@@ -4,6 +4,19 @@ WORKDIR /app
 
 RUN corepack enable
 
+# apps/api's puppeteer dependency (Analytics PDF export) needs a browser to
+# drive. Chrome for Testing (what Puppeteer downloads by default) has no
+# native linux/arm64 build, so on an Apple Silicon host it silently falls
+# back to an x86_64 build that then needs qemu emulation node:20-slim doesn't
+# have — instead, skip Puppeteer's own download and use Debian's `chromium`
+# package, which is a native build on both amd64 and arm64.
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+  chromium \
+  && rm -rf /var/lib/apt/lists/*
+
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY apps/api/package.json apps/api/package.json

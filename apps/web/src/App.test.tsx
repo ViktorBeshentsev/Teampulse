@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import * as analyticsApi from "./api/analytics";
 import * as api from "./api/tasks";
 import * as usersApi from "./api/users";
 import * as notesApi from "./api/notes";
@@ -23,6 +24,7 @@ vi.mock("./api/board-columns");
 vi.mock("./api/epics");
 vi.mock("./api/sprints");
 vi.mock("./api/notifications");
+vi.mock("./api/analytics");
 vi.mock("./hooks/useAuth", async () => {
   const actual = await vi.importActual<typeof import("./hooks/useAuth")>("./hooks/useAuth");
   return {
@@ -61,6 +63,14 @@ describe("App", () => {
     vi.mocked(epicsApi.listEpics).mockResolvedValue([]);
     vi.mocked(sprintsApi.listSprints).mockResolvedValue([]);
     vi.mocked(notificationsApi.listNotifications).mockResolvedValue([]);
+    vi.mocked(analyticsApi.getAnalytics).mockResolvedValue({
+      workspaceId: "ws-1",
+      generatedAt: "",
+      statusCounts: [],
+      byAssignee: [],
+      sprintPoints: [],
+      leadTime: { averageLeadTimeHours: null, sampleSize: 0 },
+    });
   });
 
   it("redirects /task/:taskId to the task's canonical board+ticket URL", async () => {
@@ -223,6 +233,17 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: /Ada Lovelace/ })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Admin panel" })).not.toBeInTheDocument();
+  });
+
+  it("renders the analytics page for an authenticated user at its workspace URL", async () => {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "1", name: "Ada Lovelace", email: "ada@example.com" },
+      isLoading: false,
+    } as ReturnType<typeof useCurrentUser>);
+
+    renderApp("/workspace/AC/analytics");
+
+    expect(await screen.findByRole("heading", { name: "Analytics" })).toBeInTheDocument();
   });
 
   it("renders the notifications page for any authenticated user at /notifications", async () => {

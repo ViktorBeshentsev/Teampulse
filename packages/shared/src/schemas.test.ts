@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  analyticsExportFormatSchema,
   boardTypeSchema,
   createBoardColumnSchema,
   createBoardSchema,
@@ -608,5 +609,16 @@ describe("updateBoardColumnSchema", () => {
 
   it("rejects an empty object", () => {
     expect(() => updateBoardColumnSchema.parse({})).toThrow();
+  });
+});
+
+describe("analyticsExportFormatSchema", () => {
+  it("accepts xlsx and pdf", () => {
+    expect(analyticsExportFormatSchema.parse("xlsx")).toBe("xlsx");
+    expect(analyticsExportFormatSchema.parse("pdf")).toBe("pdf");
+  });
+
+  it("rejects an unknown format", () => {
+    expect(() => analyticsExportFormatSchema.parse("csv")).toThrow();
   });
 });

@@ -1,6 +1,6 @@
 # TeamPulse
 
-An internal dashboard for an engineering team: a single place to see tasks, the notes attached to them, team activity in numbers, and the link to GitHub. Today it's a Jira-style tool — register or log in, switch between workspaces (each with its own short ticket-key prefix, e.g. `TP-1`) and boards, move tasks across a board's user-configurable columns, filter/search/sort, estimate with story points, and open a ticket on its own shareable page to write a Markdown description (with image uploads) and comment on it using a WYSIWYG editor. See [`.claude/docs/product-spec.md`](.claude/docs/product-spec.md) for the full product vision and what's built vs. planned.
+An internal dashboard for an engineering team: a single place to see tasks, the notes attached to them, team activity in numbers, and the link to GitHub. Today it's a Jira-style tool — register or log in, switch between workspaces (each with its own short ticket-key prefix, e.g. `TP-1`) and boards, move tasks across a board's user-configurable columns, filter/search/sort, estimate with story points, and open a ticket on its own shareable page to write a Markdown description (with image uploads) and comment on it using a WYSIWYG editor. A workspace's Analytics page (tasks by status/assignee, story points per sprint, average lead time — charted with Recharts) can be exported to Excel or PDF. See [`.claude/docs/product-spec.md`](.claude/docs/product-spec.md) for the full product vision and what's built vs. planned.
 
 Real accounts, real login: registration and email+password sign-in are required to create, edit, or delete anything (reads stay open). See [`.claude/docs/api.md`](.claude/docs/api.md)'s Auth section for how sessions work.
 
@@ -8,8 +8,8 @@ Real accounts, real login: registration and email+password sign-in are required 
 
 pnpm workspace monorepo:
 
-- **`apps/web`** — Vite + React 18 + TypeScript, Tailwind CSS, React Router
-- **`apps/api`** — Fastify + TypeScript, backed by Postgres, JWT-in-a-cookie auth
+- **`apps/web`** — Vite + React 18 + TypeScript, Tailwind CSS, React Router, Recharts (Analytics charts)
+- **`apps/api`** — Fastify + TypeScript, backed by Postgres, JWT-in-a-cookie auth, exceljs + Puppeteer (Analytics export)
 - **`packages/shared`** — Zod schemas and types shared between web and api
 - **`tools/mcp-teampulse`** — internal MCP server tooling (workload/staleness queries), not part of the product itself
 
@@ -22,6 +22,7 @@ pnpm workspace monorepo:
 - A `GITHUB_PERSONAL_ACCESS_TOKEN` in `.env` with `repo` scope, and optionally `GITHUB_REPO` (`owner/repo`, defaults to `ViktorBeshentsevNIX/Teampulse`) — required for `apps/api` to start at all, since the Integrations module (`.claude/docs/api.md`) creates real GitHub issues via this token.
 - A `JWT_SECRET` in `.env` — required for `apps/api` to start at all (same treatment as `GITHUB_PERSONAL_ACCESS_TOKEN`: no default, never hardcoded). It signs the login session's JWT.
 - Optionally, an `UPLOAD_DIR` in `.env` to change where `apps/api` stores images uploaded from the description/note editors (defaults to `apps/api/uploads/`, created automatically, gitignored).
+- Optionally, a `WEB_APP_URL` in `.env` (defaults to `http://localhost:5173`) — the origin `apps/api`'s Analytics PDF export navigates a headless Chrome to; only needs changing outside local dev. The `puppeteer` dependency this feature adds downloads its own Chromium on `pnpm install` (a larger install) — running under Docker on an Apple Silicon host needs Debian's `chromium` package instead (no native `linux/arm64` Chrome-for-Testing build exists), which `Dockerfile.dev` already installs and points Puppeteer at via `PUPPETEER_SKIP_DOWNLOAD`/`PUPPETEER_EXECUTABLE_PATH` — worth revisiting if you change the dev container's base image.
 
 ## Getting started
 

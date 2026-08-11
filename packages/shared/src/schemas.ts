@@ -219,3 +219,8 @@ export type CreateBoardInput = z.infer<typeof createBoardSchema>;
 export type UpdateBoardInput = z.infer<typeof updateBoardSchema>;
 export type CreateBoardColumnInput = z.infer<typeof createBoardColumnSchema>;
 export type UpdateBoardColumnInput = z.infer<typeof updateBoardColumnSchema>;
+
+// GET /workspaces/:workspaceId/analytics/export?format=
+export const analyticsExportFormatSchema = z.enum(["xlsx", "pdf"]);
+
+export type AnalyticsExportFormat = z.infer<typeof analyticsExportFormatSchema>;

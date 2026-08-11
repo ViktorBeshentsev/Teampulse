@@ -19,6 +19,10 @@ vi.mock("./uploads/config.js", () => ({
   MAX_UPLOAD_SIZE_BYTES: 5 * 1024 * 1024,
 }));
 
+const pdfExportConfig = { webAppUrl: "http://localhost:5173" };
+const loadPdfExportConfigMock = vi.fn(() => pdfExportConfig);
+vi.mock("./analytics/config.js", () => ({ loadPdfExportConfig: loadPdfExportConfigMock }));
+
 const mkdirMock = vi.fn().mockResolvedValue(undefined);
 vi.mock("node:fs/promises", () => ({ mkdir: mkdirMock }));
 
@@ -96,6 +100,11 @@ vi.mock("./repositories/postgres-notification-repository.js", () => ({
   PostgresNotificationRepository: notificationRepo.FakeRepository,
 }));
 
+const analyticsRepo = makeRepoFake();
+vi.mock("./repositories/postgres-analytics-repository.js", () => ({
+  PostgresAnalyticsRepository: analyticsRepo.FakeRepository,
+}));
+
 const taskRoutesMock = vi.fn().mockResolvedValue(undefined);
 const userRoutesMock = vi.fn().mockResolvedValue(undefined);
 const githubRoutesMock = vi.fn().mockResolvedValue(undefined);
@@ -110,6 +119,7 @@ const invitationRoutesMock = vi.fn().mockResolvedValue(undefined);
 const notificationRoutesMock = vi.fn().mockResolvedValue(undefined);
 const workspaceMemberRoutesMock = vi.fn().mockResolvedValue(undefined);
 const uploadRoutesMock = vi.fn().mockResolvedValue(undefined);
+const analyticsRoutesMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("./routes/tasks.js", () => ({ taskRoutes: taskRoutesMock }));
 vi.mock("./routes/users.js", () => ({ userRoutes: userRoutesMock }));
@@ -125,6 +135,7 @@ vi.mock("./routes/invitations.js", () => ({ invitationRoutes: invitationRoutesMo
 vi.mock("./routes/notifications.js", () => ({ notificationRoutes: notificationRoutesMock }));
 vi.mock("./routes/workspace-members.js", () => ({ workspaceMemberRoutes: workspaceMemberRoutesMock }));
 vi.mock("./routes/uploads.js", () => ({ uploadRoutes: uploadRoutesMock }));
+vi.mock("./routes/analytics.js", () => ({ analyticsRoutes: analyticsRoutesMock }));
 
 const fakeCookiePlugin = { name: "fake-cookie-plugin" };
 vi.mock("@fastify/cookie", () => ({ default: fakeCookiePlugin }));
@@ -195,6 +206,7 @@ describe("index (server wiring)", () => {
       memberRepo,
       invitationRepo,
       notificationRepo,
+      analyticsRepo,
     ]) {
       expect(repo.instances).toHaveLength(1);
       expect(repo.instances[0].pool).toBe(poolMock);
@@ -350,6 +362,18 @@ describe("index (server wiring)", () => {
   it("registers upload routes with the app and the loaded upload config", () => {
     const app = fastifyAppInstances[0];
     expect(uploadRoutesMock).toHaveBeenCalledWith(app, uploadConfig);
+  });
+
+  it("loads the PDF export config and registers analytics routes with the app and matching deps", () => {
+    const app = fastifyAppInstances[0];
+    expect(loadPdfExportConfigMock).toHaveBeenCalledTimes(1);
+    expect(analyticsRoutesMock).toHaveBeenCalledWith(app, {
+      analyticsRepository: analyticsRepo.instances[0],
+      workspaceRepository: workspaceRepo.instances[0],
+      userRepository: userRepo.instances[0],
+      memberRepository: memberRepo.instances[0],
+      pdfExportConfig,
+    });
   });
 
   it("listens on port 3001 on all interfaces", () => {

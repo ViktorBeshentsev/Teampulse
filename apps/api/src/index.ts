@@ -6,9 +6,11 @@ import multipart from "@fastify/multipart";
 import staticPlugin from "@fastify/static";
 import Fastify from "fastify";
 import { loadAuthConfig } from "./auth/config.js";
+import { loadPdfExportConfig } from "./analytics/config.js";
 import { createPool } from "./db/pool.js";
 import { runMigrations } from "./db/schema.js";
 import { loadGithubConfig, RestGithubClient } from "./github/client.js";
+import { PostgresAnalyticsRepository } from "./repositories/postgres-analytics-repository.js";
 import { PostgresBoardColumnRepository } from "./repositories/postgres-board-column-repository.js";
 import { PostgresBoardRepository } from "./repositories/postgres-board-repository.js";
 import { PostgresNoteRepository } from "./repositories/postgres-note-repository.js";
@@ -19,6 +21,7 @@ import { PostgresUserRepository } from "./repositories/postgres-user-repository.
 import { PostgresWorkspaceInvitationRepository } from "./repositories/postgres-workspace-invitation-repository.js";
 import { PostgresWorkspaceMemberRepository } from "./repositories/postgres-workspace-member-repository.js";
 import { PostgresWorkspaceRepository } from "./repositories/postgres-workspace-repository.js";
+import { analyticsRoutes } from "./routes/analytics.js";
 import { authRoutes } from "./routes/auth.js";
 import { boardColumnRoutes } from "./routes/board-columns.js";
 import { boardRoutes } from "./routes/boards.js";
@@ -38,9 +41,11 @@ import { loadUploadConfig, MAX_UPLOAD_SIZE_BYTES } from "./uploads/config.js";
 const app = Fastify();
 const authConfig = loadAuthConfig();
 const uploadConfig = loadUploadConfig();
+const pdfExportConfig = loadPdfExportConfig();
 const pool = createPool();
 await runMigrations(pool);
 const taskRepository = new PostgresTaskRepository(pool);
+const analyticsRepository = new PostgresAnalyticsRepository(pool);
 const userRepository = new PostgresUserRepository(pool);
 const noteRepository = new PostgresNoteRepository(pool);
 const workspaceRepository = new PostgresWorkspaceRepository(pool);
@@ -107,6 +112,13 @@ await invitationRoutes(app, invitationRepository, workspaceRepository, userRepos
 await notificationRoutes(app, notificationRepository, invitationRepository, workspaceRepository, userRepository, taskRepository);
 await workspaceMemberRoutes(app, workspaceRepository, userRepository, memberRepository);
 await uploadRoutes(app, uploadConfig);
+await analyticsRoutes(app, {
+  analyticsRepository,
+  workspaceRepository,
+  userRepository,
+  memberRepository,
+  pdfExportConfig,
+});
 
 app.listen({ port: 3001, host: "0.0.0.0" }, (err, address) => {
   if (err) {

@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./components/layout/AppShell";
 import TopBarUserMenu from "./components/layout/TopBarUserMenu";
 import AdminPage from "./pages/AdminPage";
+import AnalyticsPage from "./pages/AnalyticsPage";
+import AnalyticsPrintPage from "./pages/AnalyticsPrintPage";
 import BoardPage from "./pages/BoardPage";
 import EpicDetailPage from "./pages/EpicDetailPage";
 import EpicsPage from "./pages/EpicsPage";
@@ -62,6 +64,17 @@ function App() {
             </AppShell>
           }
         />
+        <Route
+          path="/workspace/:workspaceKey/analytics"
+          element={
+            <AppShell rightSlot={<TopBarUserMenu />}>
+              <AnalyticsPage />
+            </AppShell>
+          }
+        />
+        {/* No AppShell — nav chrome doesn't belong in an exported PDF. This is
+            the page apps/api's Puppeteer-driven PDF export navigates to. */}
+        <Route path="/workspace/:workspaceKey/analytics/print" element={<AnalyticsPrintPage />} />
         <Route
           path="/workspace/:workspaceKey/epic/:epicKey"
           element={
